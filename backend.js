@@ -29,17 +29,19 @@ window.GTO_BACKEND = (function () {
     }
     if (ch) ch.onmessage = notify;
     window.addEventListener("storage", e => { if (e.key === KEY) notify(); });
+    // Serialise writes across tabs (like a real server would) so simultaneous players never overwrite each other.
+    const locked = fn => (navigator.locks ? navigator.locks.request("gto-local-db", fn) : Promise.resolve(fn()));
     return {
       local: true,
       init: async () => uid,
       uid: () => uid,
       now: () => Date.now(),
       get: async p => getPath(read(), p) ?? null,
-      set: async (p, v) => { const db = read(); setPath(db, p, v); write(db); },
-      update: async (p, obj) => { const db = read(); Object.entries(obj).forEach(([k, v]) => setPath(db, p + "/" + k, v)); write(db); },
-      remove: async p => { const db = read(); setPath(db, p, null); write(db); },
+      set: (p, v) => locked(() => { const db = read(); setPath(db, p, v); write(db); }),
+      update: (p, obj) => locked(() => { const db = read(); Object.entries(obj).forEach(([k, v]) => setPath(db, p + "/" + k, v)); write(db); }),
+      remove: p => locked(() => { const db = read(); setPath(db, p, null); write(db); }),
       on: (p, cb) => { const s = { path: p, cb, last: undefined }; subs.push(s); setTimeout(notify, 0); return () => subs.splice(subs.indexOf(s), 1); },
-      claim: async (p, me) => { const db = read(); const cur = getPath(db, p); if (cur == null || cur === me) { setPath(db, p, me); write(db); return true; } return false; }
+      claim: (p, me) => locked(() => { const db = read(); const cur = getPath(db, p); if (cur == null || cur === me) { setPath(db, p, me); write(db); return true; } return false; })
     };
   }
 

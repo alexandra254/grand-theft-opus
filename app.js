@@ -122,7 +122,8 @@ async function runHost() {
   S.coins = S.coins || {}; S.view = S.view || {};
   E = Object.assign({ shown: {}, struck: {}, truthHit: {}, opts: {}, awarded: {}, pairs: [], qp: {}, order: [], roomBonus: false }, E);
   E.order = Object.values(E.order || {}); E.pairs = Object.values(E.pairs || {});
-  const save = () => { B.set(rp("state"), S); B.set(`rooms/${ROOM}/private/${me}/engine`, E); };
+  let lastS = "", lastE = "";
+  const save = () => { const js = JSON.stringify(S), je = JSON.stringify(E); if (js !== lastS) { lastS = js; B.set(rp("state"), S); } if (je !== lastE) { lastE = je; B.set(`rooms/${ROOM}/private/${me}/engine`, E); } };
   const priv = {};
   function note(uid, d, why) { priv[`${uid}/last`] = { d, why, at: B.now() }; }
   function flushPriv() { if (Object.keys(priv).length) { B.update(rp("private"), Object.assign({}, priv)); Object.keys(priv).forEach(k => delete priv[k]); } }
@@ -186,13 +187,13 @@ async function runHost() {
       });
       S.view.n = active().filter(u => inputs[u] && inputs[u]["b" + qi]).length;
       flushPriv(); save();
-      if (S.view.n >= active().length && active().length) next();
+      if (S.view.n >= active().length && active().length) next(ph);
     } else if (ph === "bluff-vote") {
       S.view.n = active().filter(u => inputs[u] && inputs[u]["v" + qi]).length; save();
-      if (S.view.n >= active().length && active().length) next();
+      if (S.view.n >= active().length && active().length) next(ph);
     } else if (ph === "majority") {
       S.view.n = active().filter(u => inputs[u] && inputs[u].mp != null).length; save();
-      if (S.view.n >= active().length && active().length) next();
+      if (S.view.n >= active().length && active().length) next(ph);
     } else if (ph === "missions") {
       const done = { m1: 0, m2: 0 };
       active().forEach(u => {
@@ -212,10 +213,10 @@ async function runHost() {
       const i = S.view.i, pr = E.pairs[i]; if (!pr) return;
       const voters = active().filter(u => u !== pr.a && u !== pr.b);
       S.view.n = voters.filter(u => inputs[u] && inputs[u]["qv" + i]).length; save();
-      if (voters.length && S.view.n >= voters.length) next();
+      if (voters.length && S.view.n >= voters.length) next(ph);
     } else if (ph === "heist") {
       S.view.n = active().filter(u => inputs[u] && inputs[u].ha != null).length; save();
-      if (S.view.n >= active().length && active().length) next();
+      if (S.view.n >= active().length && active().length) next(ph);
     }
   }
 
@@ -292,8 +293,11 @@ async function runHost() {
     S.view = { counts, answer: h.answer, learn: h.learn };
   }
 
-  function next() {
-    const ph = S.phase, s = C.script[S.step];
+  let lastManual = 0;
+  function next(expect) {
+    if (expect === "manual") { if (Date.now() - lastManual < 700) return; lastManual = Date.now(); }
+    else if (expect && expect !== S.phase) return;
+    const ph = S.phase;
     if (ph === "bluff-write") { buildOptions(); S.phase = "bluff-vote"; setTimer(30); }
     else if (ph === "bluff-vote") { scoreBluff(); S.phase = "bluff-reveal"; clearTimer(); }
     else if (ph === "bluff-reveal") { if (S.view.rev < S.view.order.length) S.view.rev++; else { S.phase = "learn"; S.view = Object.assign({}, C.bluffs[S.view.qi].learn); } }
@@ -311,7 +315,7 @@ async function runHost() {
   function extend() { if (S.paused) S.paused += 30000; else if (S.endsAt) { S.endsAt += 30000; S.dur += 30000; } save(); render(); }
 
   setInterval(() => {
-    if (S.endsAt && !S.paused && B.now() >= S.endsAt && ["bluff-write", "bluff-vote", "majority", "missions", "quip", "heist"].includes(S.phase)) next();
+    if (S.endsAt && !S.paused && B.now() >= S.endsAt && ["bluff-write", "bluff-vote", "majority", "missions", "quip", "heist"].includes(S.phase)) next(S.phase);
     const t = document.getElementById("htimer"); if (t) t.innerHTML = timerHTML(S);
   }, 500);
 
@@ -339,7 +343,7 @@ async function runHost() {
         <table>${active().filter(u => inputs[u] && inputs[u].qa).map(u => `<tr><td>${esc(players[u].emoji)}</td><td>${esc(inputs[u].qa)}</td><td style="text-align:right"><button class="btn" data-qstrike="${esc(u)}" style="min-height:36px;padding:4px 10px">Remove</button></td></tr>`).join("")}</table></div>` : ""}
       <div class="card"><b>Players</b><table>${rankList().map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.emoji)} ${esc(r.name)}</td><td class="coin" style="text-align:right">${fmt(r.c)} 🪙</td><td style="text-align:right"><button class="btn ghost" data-kick="${esc(r.u)}" style="min-height:32px;padding:2px 8px;font-size:12px">Remove</button></td></tr>`).join("") || `<tr><td class="dim">Nobody yet.</td></tr>`}</table></div>
       <p class="footnote">Edition: ${esc(C.edition)} · Closing this tab pauses the game; reopen this link to resume.</p></div>`;
-    document.getElementById("next").onclick = next;
+    document.getElementById("next").onclick = () => next("manual");
     document.getElementById("pause").onclick = togglePause;
     document.getElementById("ext").onclick = extend;
     document.getElementById("skip").onclick = () => goStep(S.step + 1);
@@ -470,7 +474,7 @@ async function runPlayer() {
 
   function draw() {
     if (!joined) return drawJoin();
-    if (!S) { app.innerHTML = header() + `<div class="pbody">${wait("Waiting for the host")}</div>`; return; }
+    if (!S) return paint(header(), wait("Waiting for the host"));
     const v = S.view || {}, ph = S.phase; let h = "";
     if (ph === "lobby") {
       const qp = myPriv.qp, done = myInputs.qa;
@@ -508,16 +512,27 @@ async function runPlayer() {
         <div class="card grid" style="gap:6px"><div class="row" style="justify-content:space-between"><b>Wager</b><span class="coin" id="wv">${fmt(w)} 🪙</span></div><input type="range" id="hw" min="0" max="${max}" step="50" value="${Math.min(w, max)}" ${locked ? "disabled" : ""} style="width:100%;accent-color:#ffc83a"><div class="dim" style="font-size:13px">Right answer doubles your wager. You never drop below ${FLOOR} 🪙.</div></div>
         ${locked ? `<div class="pill" style="justify-self:center">✅ Locked in</div>` : `<button class="btn go" id="hsend" ${a != null ? "" : "disabled"}>Lock in</button>`}</div>`;
     } else if (ph === "podium") h = `<div class="card" style="text-align:center;padding:30px"><div style="font-size:60px">${esc(players[me].emoji)}</div><div class="big">You finished #${rank(me)}</div><div class="coin" style="font-size:28px">${fmt(S.coins?.[me] ?? START)} 🪙</div><p class="dim">Thanks for playing Grand Theft Opus.</p></div>`;
-    const focus = document.activeElement && document.activeElement.id, val = focus && document.getElementById(focus) && document.getElementById(focus).value;
-    app.innerHTML = header() + `<div class="pbody">${h}</div>`;
-    if (focus && document.getElementById(focus) && val != null) { const el = document.getElementById(focus); el.value = val; el.focus(); }
-    bind();
+    paint(header(), h);
   }
+  // Only touch the DOM that changed, so a text box being typed in is never replaced by someone else's update.
+  let lastHead = null, lastBody = null; const drafts = {};
+  function paint(hd, body) {
+    if (!document.getElementById("pb")) { app.innerHTML = '<div id="phd"></div><div class="pbody" id="pb"></div>'; lastHead = lastBody = null; }
+    if (hd !== lastHead) { document.getElementById("phd").innerHTML = hd; lastHead = hd; }
+    if (body !== lastBody) {
+      const pb = document.getElementById("pb"), had = document.activeElement && document.activeElement.id;
+      pb.querySelectorAll("input.txt,textarea.txt").forEach(el => { if (el.value) drafts[el.id] = el.value; });
+      pb.innerHTML = body; lastBody = body;
+      pb.querySelectorAll("input.txt,textarea.txt").forEach(el => { if (drafts[el.id] && !el.value) el.value = drafts[el.id]; el.addEventListener("input", () => { drafts[el.id] = el.value; }); if (el.id === had) el.focus(); });
+      bind();
+    }
+  }
+  const clearDraft = id => { delete drafts[id]; };
   function bind() {
     const v = (S && S.view) || {}, $ = id => document.getElementById(id);
-    if ($("qsend")) $("qsend").onclick = () => { const t = $("qa").value.trim(); if (t) inp("qa", t.slice(0, 90)); };
+    if ($("qsend")) $("qsend").onclick = () => { const t = $("qa").value.trim(); if (t) { clearDraft("qa"); inp("qa", t.slice(0, 90)); } };
     if ($("qedit")) $("qedit").onclick = () => inp("qa", null);
-    if ($("bsend")) { const go = () => { const t = $("bluff").value.trim(); if (t) inp("b" + v.qi, t.slice(0, 80)); }; $("bsend").onclick = go; $("bluff").onkeydown = e => e.key === "Enter" && go(); }
+    if ($("bsend")) { const go = () => { const t = $("bluff").value.trim(); if (t) { clearDraft("bluff"); inp("b" + v.qi, t.slice(0, 80)); } }; $("bsend").onclick = go; $("bluff").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } }; }
     if ($("bedit")) $("bedit").onclick = () => inp("b" + v.qi, null);
     app.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { local.sel.v = b.dataset.o; draw(); });
     app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { local.sel.c = Number(b.dataset.c); draw(); });
@@ -575,8 +590,14 @@ async function runPlayer() {
   }
 
   /* ---- join ---- */
-  function drawJoin() {
+  function drawJoin(full) {
     const taken = claims.names || {}, takenE = claims.emoji || {};
+    if (!full && document.getElementById("nm")) {
+      app.querySelectorAll("[data-n]").forEach(b => { const t = !!taken[key(b.dataset.n)]; b.classList.toggle("taken", t); b.disabled = t; });
+      app.querySelectorAll("[data-e]").forEach(b => { const t = !!takenE[ekey(b.dataset.e)]; b.classList.toggle("taken", t); b.disabled = t; b.classList.toggle("on", pick.emoji === b.dataset.e); });
+      return;
+    }
+    lastHead = lastBody = null;
     app.innerHTML = `<div class="pbody grid" style="gap:16px"><h1 class="logo" style="font-size:54px">Grand Theft<small>Opus</small></h1>
       <div class="card grid"><b>1 · Your alias</b><input class="txt" id="nm" maxlength="22" placeholder="Pick one below or invent your own" value="${esc(pick.name)}" autocomplete="off">
         <div class="names">${C.names.map(n => `<button data-n="${esc(n)}" class="${taken[key(n)] ? "taken" : ""}" ${taken[key(n)] ? "disabled" : ""}>${esc(n)}</button>`).join("")}</div>
@@ -586,7 +607,7 @@ async function runPlayer() {
       <p class="footnote">Participation is optional and anonymous. Coins are fictional.</p></div>`;
     const nm = document.getElementById("nm");
     nm.oninput = () => pick.name = nm.value;
-    app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { pick.name = b.dataset.n; drawJoin(); });
+    app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { pick.name = b.dataset.n; nm.value = b.dataset.n; });
     app.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { pick.emoji = b.dataset.e; drawJoin(); });
     document.getElementById("join").onclick = join;
   }
@@ -595,8 +616,8 @@ async function runPlayer() {
     if (name.length < 2) return toast("Choose an alias first");
     if (!emoji) return toast("Choose an emoji");
     const nk = key(name), ek = ekey(emoji);
-    if (!(await B.claim(rp(`claims/names/${nk}`), me))) { toast("That alias was just taken — pick another"); return drawJoin(); }
-    if (!(await B.claim(rp(`claims/emoji/${ek}`), me))) { await B.remove(rp(`claims/names/${nk}`)); toast("That emoji was just taken — pick another"); pick.emoji = ""; return drawJoin(); }
+    if (!(await B.claim(rp(`claims/names/${nk}`), me))) { toast("That alias was just taken — pick another"); return drawJoin(true); }
+    if (!(await B.claim(rp(`claims/emoji/${ek}`), me))) { await B.remove(rp(`claims/names/${nk}`)); toast("That emoji was just taken — pick another"); pick.emoji = ""; return drawJoin(true); }
     await B.set(rp(`players/${me}`), { name, emoji, joined: B.now() });
     SFX.join();
   }
@@ -608,7 +629,7 @@ function askRoom() {
     <div class="card grid"><b>Enter the room code from the big screen</b><input class="txt" id="rc" maxlength="4" style="text-transform:uppercase;font:400 40px Anton;letter-spacing:.2em;text-align:center" autocomplete="off"><button class="btn go" id="go">Let's go ▶</button></div>
     <p class="footnote">Hosting today? <a href="?${LOCALQ.slice(1)}#host" style="color:var(--teal)">Open host controls</a></p></div>`;
   const go = () => { const c = document.getElementById("rc").value.toUpperCase().replace(/[^A-Z]/g, ""); if (c.length === 4) location.search = "?room=" + c + LOCALQ; };
-  document.getElementById("go").onclick = go; document.getElementById("rc").onkeydown = e => e.key === "Enter" && go();
+  document.getElementById("go").onclick = go; document.getElementById("rc").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
 }
 
 window.addEventListener("hashchange", () => location.reload());
