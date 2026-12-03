@@ -64,7 +64,8 @@ window.GTO_PLAYER = async function () {
     draw();
   });
   B.on(rp(`inputs/${me}`), v => { myInputs = v || {}; draw(); });
-  setInterval(() => { const t = document.getElementById("ptimer"); if (t && S) t.innerHTML = G.timerHTML(S); }, 1000);
+  const tickTimer = () => { const t = document.getElementById("ptimer"); if (t && S) t.innerHTML = G.timerHTML(S); };
+  setInterval(tickTimer, 1000);
 
   /* ---- layout: header + main (what the Stage shows) + dock (your actions) ---- */
   function shell() { if (!document.getElementById("pdock")) { app.innerHTML = `<div class="pwrap"><div id="phd"></div><div class="pgrid"><main id="pmain" class="pmain"></main><aside id="pdock" class="pdock"></aside></div></div>`; lastHead = lastMain = lastDock = null; } }
@@ -75,7 +76,7 @@ window.GTO_PLAYER = async function () {
   function paintHead() { const h = head(); if (h !== lastHead && document.getElementById("phd")) { document.getElementById("phd").innerHTML = h; lastHead = h; G.bindAudio(document.getElementById("phd"), () => { lastHead = null; paintHead(); }); } }
   function paint(main, dock, changed) {
     shell(); paintHead();
-    if (main !== lastMain || changed) { const m = document.getElementById("pmain"); m.innerHTML = main; lastMain = main; bindJoinBox(m); G.afterMain(m, S, changed); }
+    if (main !== lastMain || changed) { const m = document.getElementById("pmain"); m.innerHTML = main; lastMain = main; bindJoinBox(m); G.afterMain(m, S, changed); bindMain(m); }
     const key = phaseKey(S);
     if (key !== dockKey) { drafts = {}; dockKey = key; } // new question: start with empty boxes
     if (dock !== lastDock) {
@@ -85,6 +86,7 @@ window.GTO_PLAYER = async function () {
       d.querySelectorAll("input.txt,textarea.txt").forEach(el => { if (drafts[el.id] && !el.value) el.value = drafts[el.id]; el.addEventListener("input", () => { drafts[el.id] = el.value; }); if (el.id === had) el.focus(); });
       bind();
     }
+    tickTimer();
   }
   const waitCard = (msg, sub = "") => `<div class="card dockcard"><div style="font-size:40px">👀</div><b style="font-size:20px">${E_(msg)}</b>${sub ? `<p class="dim">${E_(sub)}</p>` : ""}${lastDelta()}</div>`;
   function lastDelta() { const l = myPriv.last; if (!l || !S || B.now() - l.at > 60000) return ""; return `<div style="margin-top:10px"><div class="delta ${l.d >= 0 ? "up" : "dn"}">${l.d >= 0 ? "+" : ""}${G.fmt(l.d)} ${G.COIN}</div><div class="dim">${E_(l.why)}</div></div>`; }
@@ -100,15 +102,21 @@ window.GTO_PLAYER = async function () {
       const qp = myPriv.qp, done = myInputs.qa;
       d = `<div class="card dockcard"><b style="font-size:20px">You're in. 🎉</b><p class="dim" style="margin:6px 0 0">Warm-up quip while the crew arrives. Answers stay anonymous and come back later for a vote.</p></div>
         ${qp != null ? `<div class="card grid" style="margin-top:12px"><b>${E_(C.quipPrompts[qp])}</b>${done ? `<div class="pill" style="justify-self:start">✅ “${E_(done)}”</div><button class="btn ghost" id="qedit">Change it</button>` : `<textarea class="txt" id="qa" maxlength="90" placeholder="Keep it harmless and silly — about things, not people."></textarea><button class="btn go" id="qsend">Submit quip</button>`}</div>` : ""}`;
-    } else if (ph === "rapid") {
-      const f = `r_${v.set}_${v.i}`, mine = myInputs[f];
-      d = `<div class="grid"><b>${E_(v.item.prompt)}</b>${v.item.options.map((t, i) => `<button class="opt ${mine == i ? "on" : ""}" data-r="${i}" ${mine != null ? "disabled" : ""}>${E_(t)}</button>`).join("")}${mine != null ? '<div class="pill" style="justify-self:center">✅ Locked in</div>' : '<div class="dim" style="font-size:13px">Faster correct answers earn a little more.</div>'}</div>`;
+    } else if (ph === "chapter" || ph === "teach") {
+      const c = chap();
+      d = `<div class="card dockcard" style="text-align:left"><span class="dim">Chapter ${E_(c.n)} objective</span><b style="font-size:19px;display:block;margin-top:4px">${E_(c.goal)}</b>${ph === "teach" ? `<p class="dim" style="margin:10px 0 0">Your host walks through each screen. Match the numbers on the screenshot to the list.</p>` : ""}${lastDelta()}</div>`;
+    } else if (ph === "quiz" || ph === "quiz-reveal") {
+      const it = G.quizItem(v), f = `q_${v.set}_${v.i}`, mine = myInputs[f], rev = ph === "quiz-reveal", ord = v.order || [], letter = mine == null ? "" : "ABCD"[ord.indexOf(Number(mine))];
+      d = `<div class="card dockcard" style="text-align:left"><span class="dim">${it.kind === "scenario" ? "Scenario" : "Quick check"} · question ${(v.i || 0) + 1} of ${v.of}</span>
+        ${!rev ? (mine == null ? `<b style="font-size:19px;display:block;margin-top:6px">Choose an answer on the left.</b><p class="dim" style="margin:6px 0 0">Accuracy is what counts. Fast answers earn only a tiny bonus.</p>` : `<b style="font-size:19px;display:block;margin-top:6px">✅ Locked in: ${letter}</b><p class="dim" style="margin:6px 0 0">Waiting for the reveal.</p>`)
+          : mine == null ? `<b style="font-size:19px;display:block;margin-top:6px">No answer this time.</b>` : Number(mine) === it.a ? `<b style="font-size:22px;display:block;margin-top:6px;color:var(--good)">Correct!</b>` : `<b style="font-size:22px;display:block;margin-top:6px;color:var(--pink)">Not this time.</b><p class="dim" style="margin:6px 0 0">The right answer is highlighted, with the reason underneath.</p>`}
+        ${rev ? lastDelta() : ""}</div>`;
     } else if (ph === "bluff-write") {
       const f = "b" + v.qi, mine = myInputs[f];
       d = `<div class="card grid"><div class="pill" style="justify-self:start">The Great Opus Bluff</div><b>${E_(v.q)}</b>${mine ? `<div class="card" style="background:#24e3c815">✅ Your fake: “${E_(mine)}”</div><button class="btn ghost" id="bedit">Rewrite it</button>` : `<input class="txt" id="bluff-${v.qi}" maxlength="80" placeholder="Write a believable fake answer" autocomplete="off"><button class="btn go" id="bsend">Lock in my fake</button><p class="dim" style="margin:0;font-size:13px">Fool people to earn coins. Write the truth by accident? Bonus, then write another.</p>`}</div>`;
     } else if (ph === "bluff-vote") {
       const own = String(myPriv.own || "").split(":"), ownId = own[0] == String(v.qi) ? own[1] : "", voted = myInputs["v" + v.qi], s = sel.v || voted, chip = sel.c || myInputs["c" + v.qi] || 1;
-      d = `<div class="grid"><b>Which one is real?</b>${(v.opts || []).map(o => `<button class="opt ${s === o.id ? "on" : ""} ${o.id === ownId ? "own" : ""}" data-o="${E_(o.id)}" ${o.id === ownId || voted ? "disabled" : ""}>${E_(o.t)}${o.id === ownId ? " <span class='dim'>(yours)</span>" : ""}</button>`).join("")}
+      d = `<div class="grid"><b>${s ? "Your pick is highlighted." : "Pick the real answer on the left."}</b>
         <div class="dim" style="font-size:13px">Confidence wager</div>${chips(chip, voted, c => c === 1 ? "safe" : `win ${300 * c} / risk ${150 * (c - 1)}`)}
         ${voted ? '<div class="pill" style="justify-self:center">✅ Locked in</div>' : `<button class="btn go" id="vsend" ${s ? "" : "disabled"}>Lock in</button>`}</div>`;
     } else if (ph === "majority") {
@@ -117,23 +125,40 @@ window.GTO_PLAYER = async function () {
         ${fav != null ? `<div class="dim" style="margin-top:6px">2 · Predict the room's top pick</div>${C.majority.options.map((o, i) => `<button class="opt ${pred == i ? "on" : ""}" data-p="${i}" ${locked ? "disabled" : ""}>${E_(o.t)}</button>`).join("")}${chips(chip, locked, c => c === 1 ? "safe" : `win ${250 * c} / risk ${100 * (c - 1)}`)}
         ${locked ? '<div class="pill" style="justify-self:center">✅ Locked in</div>' : `<button class="btn go" id="msend" ${pred != null ? "" : "disabled"}>Lock in</button>`}` : ""}</div>`;
     } else if (ph === "missions") {
-      d = `<div class="grid"><div class="pill" style="justify-self:start">Your missions</div><p class="dim" style="margin:0;font-size:14px">Real Opus1 screens. Only you see your clicks; retries are free.</p>
-        ${(v.ids || []).map(id => { const m = G.mission(id), done = myInputs["ms_" + id]; return `<button class="card mcard ${done ? "done" : ""}" data-m="${E_(id)}"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${done ? "✅ " : "🎯 "}${E_(m.title)}</b><span class="pill">${m.steps.length} steps</span></div><div class="dim" style="margin-top:4px;font-size:14px">${E_(m.brief.lines[0])}</div><div class="row" style="margin-top:8px"><span class="btn ${done ? "" : "go"} sm">${done ? "Play again (practice)" : "Start mission ▶"}</span></div></button>`; }).join("")}
+      d = `<div class="grid"><div class="pill" style="justify-self:start">Your missions</div><p class="dim" style="margin:0;font-size:14px">Real Opus1 screens from the Hogwarts test school. Only you see your clicks. Take your time.</p>
+        ${(v.ids || []).map(id => { const m = G.mission(id), done = myInputs["ms_" + id]; return `<button class="card mcard ${done ? "done" : ""}" data-m="${E_(id)}"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${done ? "✅ " : "🎯 "}${E_(m.title)}</b><span class="pill">${m.steps.length} steps</span></div><div class="dim" style="margin-top:4px;font-size:14px">${E_(m.brief)}</div><div class="row" style="margin-top:8px"><span class="btn ${done ? "" : "go"} sm">${done ? "Play again (practice)" : "Start mission ▶"}</span></div></button>`; }).join("")}
         ${badgeRow()}</div>`;
     } else if (ph === "quip") {
       const mine = myPriv.qmine === v.i, voted = myInputs["qv" + v.i];
-      d = `<div class="grid"><b>${E_(v.prompt)}</b>${mine ? '<div class="card">🤫 One of these is yours. Sit back — your identity stays secret.</div>' : ""}${["a", "b"].map(s => `<button class="opt ${voted === s ? "on" : ""}" data-q="${s}" ${mine || voted ? "disabled" : ""} style="min-height:70px">${E_(v[s])}</button>`).join("")}${voted ? '<div class="pill" style="justify-self:center">✅ Vote in</div>' : ""}</div>`;
+      d = `<div class="card dockcard">${mine ? "🤫 One of these is yours. Sit back — your identity stays secret." : voted ? "✅ Vote in" : "<b>Tap the funnier answer on the left.</b>"}</div>`;
     } else if (ph === "wager") {
       const coins = S.coins?.[me] ?? G.START, max = Math.max(0, coins - G.FLOOR), locked = myInputs.ha != null, a = sel.a ?? myInputs.ha, w = sel.w ?? myInputs.hw ?? Math.floor(max / 2 / 50) * 50;
-      d = `<div class="grid"><b>${E_(C.wager.q)}</b>${C.wager.options.map((o, i) => `<button class="opt ${a == i ? "on" : ""}" data-a="${i}" ${locked ? "disabled" : ""}>${E_(o)}</button>`).join("")}
+      d = `<div class="grid"><b>${a != null ? "Answer chosen. Now set your wager." : "Choose an answer on the left."}</b>
         <div class="card grid" style="gap:6px"><div class="row" style="justify-content:space-between"><b>Wager</b><span id="wv">${G.coins(w)}</span></div><input type="range" id="hw" min="0" max="${max}" step="50" value="${Math.min(w, max)}" ${locked ? "disabled" : ""} style="width:100%;accent-color:#ffc83a"><div class="dim" style="font-size:13px">Right answer doubles it. You never drop below ${G.FLOOR}.</div></div>
         ${locked ? '<div class="pill" style="justify-self:center">✅ Locked in</div>' : `<button class="btn go" id="hsend" ${a != null ? "" : "disabled"}>Lock in</button>`}</div>`;
     } else if (ph === "podium") d = `<div class="card dockcard"><div style="font-size:54px">${E_(players[me].emoji)}</div><b style="font-size:24px">You finished #${rank(S, players, me)}</b><div>${G.coins(S.coins?.[me] ?? G.START)}</div>${badgeRow()}<p class="dim">Thanks for playing Grand Theft Opus.</p></div>`;
-    else d = waitCard(ph === "map" ? "Eyes on the city" : ph === "cine" ? "Incoming transmission" : "Watch the reveal", ph === "map" ? "The city dice are rolling…" : "");
-    const main = `<div id="ptimer" style="margin-bottom:10px">${G.timerHTML(S)}</div>${G.renderMain(S, players, {})}`;
-    paint(main, d, changed);
+    else d = waitCard("Watch the reveal");
+    d = `<div id="ptimer" style="margin-bottom:10px"></div>` + d;
+    paint(G.renderMain(S, players, mainOpts(v, ph)), d, changed);
   }
-  function badgeRow() { const b = (S?.badges || {})[me] || {}; const got = C.districts.filter(x => b[x.id]); return got.length ? `<div class="row" style="gap:6px;margin-top:6px">${got.map(x => `<span class="pill badge">🏅 ${E_(x.name)}</span>`).join("")}</div>` : ""; }
+  function badgeRow() { const b = (S?.badges || {})[me] || {}; const got = C.missions.filter(x => b[x.id]); return got.length ? `<div class="row" style="gap:6px;margin-top:6px">${got.map(x => `<span class="pill badge">🏅 ${E_(x.title)}</span>`).join("")}</div>` : ""; }
+  function chap() { for (let i = S.step; i >= 0; i--) if (C.script[i].t === "chapter") return C.script[i]; return { n: "", goal: "" }; }
+  // What the shared view needs to make answers clickable right where they're shown (no duplicate answer lists).
+  function mainOpts(v, ph) {
+    const o = { player: true };
+    if (ph === "quiz" || ph === "quiz-reveal") o.mine = myInputs[`q_${v.set}_${v.i}`];
+    if (ph === "bluff-vote") { const own = String(myPriv.own || "").split(":"), voted = myInputs["v" + v.qi]; o.ownId = own[0] == String(v.qi) ? own[1] : ""; o.sel = sel.v || voted; o.locked = !!voted; }
+    if (ph === "quip" || ph === "quip-result") { o.voted = myInputs["qv" + v.i]; o.locked = myPriv.qmine === v.i || !!o.voted; }
+    if (ph === "wager" || ph === "wager-reveal") { o.sel = sel.a ?? myInputs.ha; o.locked = myInputs.ha != null; }
+    return o;
+  }
+  function bindMain(m) {
+    const v = (S && S.view) || {};
+    m.querySelectorAll("[data-qa]").forEach(b => b.onclick = () => { G.sfx.tick(); inp(`q_${v.set}_${v.i}`, Number(b.dataset.qa)); });
+    m.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { sel.v = b.dataset.o; draw(); });
+    m.querySelectorAll("[data-q]").forEach(b => b.onclick = () => inp("qv" + v.i, b.dataset.q));
+    m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { sel.a = Number(b.dataset.a); draw(); });
+  }
   function bind() {
     const v = (S && S.view) || {}, $ = id => document.getElementById(id), d = document.getElementById("pdock");
     if ($("qsend")) { const go = () => { const t = $("qa").value.trim(); if (t) { delete drafts.qa; inp("qa", t.slice(0, 90)); } }; $("qsend").onclick = go; }
@@ -141,100 +166,108 @@ window.GTO_PLAYER = async function () {
     const bx = $("bluff-" + v.qi);
     if ($("bsend") && bx) { const go = () => { const t = bx.value.trim(); if (t) { delete drafts[bx.id]; inp("b" + v.qi, t.slice(0, 80)); } }; $("bsend").onclick = go; bx.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } }; }
     if ($("bedit")) $("bedit").onclick = () => inp("b" + v.qi, null);
-    d.querySelectorAll("[data-r]").forEach(b => b.onclick = () => inp(`r_${v.set}_${v.i}`, Number(b.dataset.r)));
-    d.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { sel.v = b.dataset.o; draw(); });
     d.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { sel.c = Number(b.dataset.c); draw(); });
     if ($("vsend")) $("vsend").onclick = () => B.update(rp(`inputs/${me}`), { ["c" + v.qi]: sel.c || 1, ["v" + v.qi]: sel.v });
     d.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { sel.f = Number(b.dataset.f); draw(); });
     d.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { sel.p = Number(b.dataset.p); draw(); });
     if ($("msend")) $("msend").onclick = () => B.update(rp(`inputs/${me}`), { mf: sel.f ?? myInputs.mf, mc: sel.c || 1, mp: sel.p });
-    d.querySelectorAll("[data-q]").forEach(b => b.onclick = () => inp("qv" + v.i, b.dataset.q));
-    d.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { sel.a = Number(b.dataset.a); draw(); });
     if ($("hw")) $("hw").oninput = e => { sel.w = Number(e.target.value); $("wv").innerHTML = G.coins(sel.w); };
     if ($("hsend")) $("hsend").onclick = () => B.update(rp(`inputs/${me}`), { hw: sel.w ?? Number($("hw").value), ha: sel.a });
     d.querySelectorAll("[data-m]").forEach(b => b.onclick = () => startMission(b.dataset.m, !!myInputs["ms_" + b.dataset.m]));
   }
 
   /* ================= MISSIONS: full-screen Opus1 simulator ================= */
+  // Correct click → green box + NICE! → the real resulting screen, with the next objective. No Continue button.
+  // Wrong click → a note along the bottom (controls stay usable); consequence screens get a "Put it back" button.
   const mkey = id => `gto-m-${ROOM}-${id}`;
   function startMission(id, practice) {
     const m = G.mission(id); if (!m) return;
     let saved = null; if (!practice) { try { saved = JSON.parse(sessionStorage.getItem(mkey(id)) || "null"); } catch (e) {} }
-    M = Object.assign({ id, m, step: 0, wrong: 0, hints: 0, heat: 0, start: Date.now(), practice, zoom: 1, fb: null, hint: false, danger: null, choiceOk: 1 }, saved || {}, { m, practice });
-    if (!saved) { G.titleCard(m.heist ? "Heist" : (C.districts.find(x => x.id === m.district) || {}).name || "Mission", m.title, "", 2200); setTimeout(() => M && M.id === id && M.step === 0 && G.callCard(m.brief.who, m.brief.lines), 2300); }
+    M = Object.assign({ id, m, step: 0, wrong: 0, hints: 0, heat: 0, start: Date.now(), practice, zoom: 1, note: null, hint: false, danger: null, choiceOk: 1, busy: false, undo: null }, saved || {}, { m, practice, busy: false, undo: null, danger: null });
     if (!practice) inp("mp_" + id, M.step);
     renderMission();
   }
   const persist = () => { if (M && !M.practice) try { sessionStorage.setItem(mkey(M.id), JSON.stringify({ step: M.step, wrong: M.wrong, hints: M.hints, heat: M.heat, start: M.start, choiceOk: M.choiceOk })); } catch (e) {} };
   function closeMission() { M = null; const o = document.getElementById("mov"); if (o) o.remove(); document.body.classList.remove("inmission"); }
-  function addHeat(n) { if (!n) return; M.heat = Math.min(5, M.heat + n); if (n >= 2) G.sfx.siren(); }
+  function addHeat(n) { if (n) M.heat = Math.min(5, M.heat + n); }
   function renderMission() {
     if (!M) return; const m = M.m, s = m.steps[M.step];
     let o = document.getElementById("mov"); if (!o) { o = document.createElement("div"); o.id = "mov"; o.className = "mov"; document.body.appendChild(o); document.body.classList.add("inmission"); }
-    const body = s.img ? `<div class="mstage" id="mstage"><div class="mwrap" id="mwrap"><img id="mimg" src="${E_(M.fb && M.fb.img ? M.fb.img : s.img)}" alt="Opus1 screen from the Hogwarts test school" draggable="false">${M.hint && !M.fb ? '<div class="hl" id="mhl"></div>' : ""}</div></div>`
-      : s.call ? `<div class="mstage center"><div class="phone inline"><div class="ph-top"><span class="dim">Incoming call</span><span class="blink">●</span></div><div class="row" style="gap:14px;align-items:center">${G.portrait(s.call.who, 72)}<div><div class="ph-name">${E_(G.who(s.call.who).name)}</div><div class="dim" style="font-size:14px">${E_(G.who(s.call.who).role)}</div></div></div><div class="ph-lines">${s.call.lines.map(l => `<p>${E_(l)}</p>`).join("")}</div>${M.fb ? "" : `<div class="grid" style="gap:8px">${s.call.options.map((x, i) => `<button class="btn ${i ? "" : "teal"}" data-call="${i}">${E_(x.t)}</button>`).join("")}</div>`}</div></div>`
-      : `<div class="mstage center"><div class="choice"><b style="font-size:22px">${E_(s.choice.prompt)}</b>${M.fb ? "" : s.choice.options.map((x, i) => `<button class="opt big" data-choice="${i}">${E_(x.t)}</button>`).join("")}</div></div>`;
-    o.innerHTML = `<div class="mhud"><div class="mtitle"><span class="disp">${E_(m.title)}</span><span class="dim">${M.practice ? "Practice" : "Step " + (M.step + 1) + " of " + m.steps.length}</span></div>
-      <div class="mobj"><span class="dim">Objective</span><b>${E_(s.prompt || (s.call ? "Take the call" : "Decide"))}</b></div>
-      <div class="row" style="gap:6px">${G.wantedHTML(M.heat)}${s.img ? `<button class="pill" data-z="-" title="Zoom out">−</button><button class="pill" data-z="fit" title="Fit to screen">Fit</button><button class="pill" data-z="+" title="Zoom in">+</button><button class="pill" id="mhint">💡 Hint −50</button>` : ""}<button class="pill" id="mexit">✕ Exit</button></div></div>
+    const body = s.img ? `<div class="mstage" id="mstage"><div class="mwrap" id="mwrap"><img id="mimg" src="${E_(M.undo || s.img)}" alt="Opus1 screen from the Hogwarts test school" draggable="false">${M.hint && !M.undo ? '<div class="hl" id="mhl"></div>' : ""}<div class="hlok" id="mhlok" hidden></div></div></div>`
+      : `<div class="mstage center"><div class="choice"><b style="font-size:22px">${E_(s.choice.prompt)}</b>${s.choice.options.map((x, i) => `<button class="opt big" data-choice="${i}" ${M.busy ? "disabled" : ""}>${E_(x.t)}</button>`).join("")}</div></div>`;
+    o.innerHTML = `<div class="mhud"><div class="mtitle"><span class="disp">${E_(m.title)}</span><span class="dim">${M.practice ? "Practice · " : ""}Step ${M.step + 1} of ${m.steps.length}</span></div>
+      <div class="mobj"><span class="dim">${s.spot ? "🔎 Spot it" : s.choice ? "Decide" : "Objective"}</span><b>${E_(s.prompt || s.choice.prompt)}</b></div>
+      <div class="row" style="gap:6px">${G.wantedHTML(M.heat)}${s.img ? `<button class="pill" data-z="-" title="Zoom out">−</button><button class="pill" data-z="fit" title="Fit to screen">Fit</button><button class="pill" data-z="+" title="Zoom in">+</button><button class="pill" id="mhint" ${M.hint ? "disabled" : ""}>💡 Hint</button>` : ""}<button class="pill" id="mexit">✕ Exit</button></div></div>
       <div class="mprog">${m.steps.map((_, i) => `<i class="${i < M.step ? "on" : ""}"></i>`).join("")}</div>
+      ${m.brief ? `<div class="mbrief"><b>Brief</b> ${E_(m.brief)}</div>` : ""}
       ${body}
-      ${M.fb ? `<div class="mfeed ${M.fb.ok ? "ok" : "bad"}"><div>${M.fb.who ? G.portrait(M.fb.who, 44) : ""}</div><div style="flex:1">${M.fb.title ? `<b>${E_(M.fb.title)}</b><br>` : ""}${E_(M.fb.text)}</div><button class="btn ${M.fb.ok ? "go" : "teal"}" id="mok">${M.fb.ok ? "Continue ▶" : "Try again"}</button></div>`
-        : s.tip && M.tipShown ? "" : ""}
-      ${M.danger ? dangerHTML(M.danger) : ""}`;
+      ${M.note ? `<div class="mnote ${M.note.kind}"><div style="flex:1">${M.note.title ? `<b>${E_(M.note.title)}</b> ` : ""}${E_(M.note.text)}</div>${M.undo ? '<button class="btn teal" id="mundo">↩ Put it back</button>' : ""}</div>` : ""}
+      ${M.danger ? dangerHTML(M.danger) : ""}
+      <div class="nice" id="mnice" hidden>NICE!</div>`;
     bindMission(); if (s.img) fitImage();
   }
-  function dangerHTML(w) { const c = G.who(w.danger.who); return `<div class="danger"><div class="dbox"><div class="dwarn">⚠ Warning</div><div class="row" style="gap:14px;align-items:center">${G.portrait(w.danger.who, 64)}<div><b>${E_(c.name)}</b><p style="margin:4px 0 0;font-size:18px">“${E_(w.danger.line)}”</p></div></div><p class="dim">This action could cause real trouble in Opus1.</p><div class="row"><button class="btn teal" id="dback">Back off</button><button class="btn go" id="dgo">Do it anyway</button></div></div></div>`; }
+  function dangerHTML(w) { return `<div class="danger"><div class="dbox"><div class="row" style="gap:14px;align-items:center">${G.portrait("opus", 56)}<div><b>Opus McOpusface</b><p style="margin:4px 0 0;font-size:18px">“${E_(w.danger.line)}”</p></div></div><p class="dim">This one has real consequences in Opus1. Sure?</p><div class="row"><button class="btn teal" id="dback">Back off</button><button class="btn" id="dgo">Do it anyway (see what happens)</button></div></div></div>`; }
+  const place = (el, b, nw, nh) => Object.assign(el.style, { left: b[0] / nw * 100 + "%", top: b[1] / nh * 100 + "%", width: (b[2] - b[0]) / nw * 100 + "%", height: (b[3] - b[1]) / nh * 100 + "%" });
   function fitImage() {
     const img = document.getElementById("mimg"), stage = document.getElementById("mstage"); if (!img || !stage) return;
-    const apply = () => { const nw = img.naturalWidth || 800, nh = img.naturalHeight || 500, fit = Math.min((stage.clientWidth - 8) / nw, (stage.clientHeight - 8) / nh); img.style.width = Math.round(nw * fit * M.zoom) + "px"; const hl = document.getElementById("mhl"), t = M.m.steps[M.step].target; if (hl && t) Object.assign(hl.style, { left: t[0] / nw * 100 + "%", top: t[1] / nh * 100 + "%", width: (t[2] - t[0]) / nw * 100 + "%", height: (t[3] - t[1]) / nh * 100 + "%" }); };
+    const apply = () => {
+      // Never stretch past 1.25× the capture's real size (until high-resolution captures exist); zoom is the player's choice.
+      const nw = img.naturalWidth || 800, nh = img.naturalHeight || 500, fit = Math.min((stage.clientWidth - 8) / nw, (stage.clientHeight - 8) / nh, 1.25);
+      img.style.width = Math.round(nw * fit * M.zoom) + "px";
+      const hl = document.getElementById("mhl"), t = M.m.steps[M.step].target; if (hl && t) place(hl, t, nw, nh);
+    };
     if (img.complete && img.naturalWidth) apply(); else img.onload = apply;
   }
   window.addEventListener("resize", () => { if (M) fitImage(); });
-  function stepDone(okText) {
-    const m = M.m, s = m.steps[M.step];
-    M.fb = { ok: true, title: "Nice.", text: okText || s.tip || "Correct.", who: null }; G.sfx.coin(); renderMission();
+  function stepDone(tip) {
+    if (M.busy) return; M.busy = true; G.sfx.nice();
+    const s = M.m.steps[M.step], img = document.getElementById("mimg"), ok = document.getElementById("mhlok");
+    if (ok && img && s.target) { place(ok, s.target, img.naturalWidth || 800, img.naturalHeight || 500); ok.hidden = false; }
+    const hl = document.getElementById("mhl"); if (hl) hl.remove();
+    const nn = document.querySelector("#mov .mnote"); if (nn) nn.remove();
+    document.getElementById("mnice").hidden = false;
+    const text = tip || s.tip || "";
+    setTimeout(() => {
+      if (!M) return; M.busy = false; M.hint = false; M.step++; persist();
+      if (M.step >= M.m.steps.length) return finish(text);
+      M.note = text ? { kind: "tip", text } : null;
+      if (!M.practice) inp("mp_" + M.id, M.step);
+      renderMission();
+      const k = M.step; if (text) setTimeout(() => { if (M && M.step === k && M.note && M.note.kind === "tip") { M.note = null; const e = document.querySelector("#mov .mnote.tip"); if (e) e.remove(); } }, 7000);
+    }, 1050);
   }
-  function advance() {
-    M.fb = null; M.hint = false; M.step++; persist();
-    if (M.step >= M.m.steps.length) return finish();
-    if (!M.practice) inp("mp_" + M.id, M.step);
-    renderMission();
-  }
-  function finish() {
-    const m = M.m, flawless = !M.wrong && !M.hints, est = Math.max(150, (m.base || 400) + (flawless ? 150 : 0) - 40 * M.heat - 50 * M.hints + (M.choiceOk ? 50 : 0));
-    if (!M.practice) { inp("ms_" + M.id, ["done", Date.now() - M.start, M.wrong, M.hints, M.heat, M.choiceOk ? 1 : 0].join("|")); try { sessionStorage.removeItem(mkey(M.id)); } catch (e) {} }
-    const after = m.after, practice = M.practice;
+  function finish(tip) {
+    const m = M.m, flawless = !M.wrong && !M.hints, hasChoice = m.steps.some(x => x.choice), choice = hasChoice && M.choiceOk ? 1 : 0;
+    const est = G.missionPay(m, { wrong: M.wrong, hints: M.hints, heat: M.heat, choice });
+    if (!M.practice) { inp("ms_" + M.id, ["done", Date.now() - M.start, M.wrong, M.hints, M.heat, choice].join("|")); try { sessionStorage.removeItem(mkey(M.id)); } catch (e) {} }
+    const practice = M.practice;
     closeMission();
-    G.passedCard(m.title, practice ? null : est, `${E_(after.text)}${flawless ? "<br><b>Flawless!</b>" : ""}${PRACTICE ? "<br><span class='dim'>Practice run: not scored.</span>" : ""}`);
+    G.passedCard(m.title, practice ? null : est, [tip && E_(tip), m.after && `<span class="dim">${E_(m.after)}</span>`, flawless && "<b>Flawless!</b>", PRACTICE && "<span class='dim'>Practice run: not scored.</span>"].filter(Boolean).join("<br>"));
     draw();
   }
   function bindMission() {
     const $ = id => document.getElementById(id), s = M.m.steps[M.step];
     $("mexit").onclick = () => { persist(); closeMission(); if (!PRACTICE) draw(); };
-    if ($("mok")) $("mok").onclick = () => { if (M.fb.ok) advance(); else { M.fb = null; renderMission(); } };
-    if ($("mhint")) $("mhint").onclick = () => { if (!M.hint) { M.hints++; M.hint = true; G.toast("💡 " + E_(s.hint), 4000); persist(); renderMission(); } };
+    if ($("mundo")) $("mundo").onclick = () => { M.undo = null; M.note = null; renderMission(); };
+    if ($("mhint")) $("mhint").onclick = () => { if (M.hint) return; M.hints++; M.hint = true; M.note = { kind: "info", title: "Hint:", text: s.hint }; persist(); renderMission(); };
     document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => { const z = b.dataset.z; M.zoom = z === "fit" ? 1 : Math.max(1, Math.min(3, M.zoom * (z === "+" ? 1.3 : 1 / 1.3))); fitImage(); });
-    if ($("dback")) $("dback").onclick = () => { const w = M.danger; M.danger = null; addHeat(1); M.wrong++; M.fb = { ok: false, title: "Good instinct.", text: w.fb, who: "subrina" }; persist(); renderMission(); };
-    if ($("dgo")) $("dgo").onclick = () => { const w = M.danger; M.danger = null; M.heat = 5; M.wrong++; G.sfx.siren(); persist();
-      G.cinematic({ cls: "wanted", html: `<div class="mp-k" style="color:var(--bad)">Five stars</div>${G.wantedHTML(5)}<div class="row" style="gap:14px;align-items:center;justify-content:center;margin-top:14px">${G.portrait(w.danger.who, 56)}<span class="tc-s">${E_(G.who(w.danger.who).name)} is delighted.</span></div>` }, 2200);
-      setTimeout(() => { if (!M) return; M.fb = { ok: false, title: "Subrina Staccato: “Okay. Here's what that would have done.”", text: w.fb + " Let's put it back and do it properly.", who: "subrina", img: w.img }; renderMission(); }, 2300); };
-    document.querySelectorAll("[data-call]").forEach(b => b.onclick = () => { const x = s.call.options[Number(b.dataset.call)]; if (x.ok) stepDone(x.fb); else { addHeat(2); M.wrong++; M.fb = { ok: false, title: "Shortcut taken.", text: x.fb, who: "subrina" }; G.sfx.bad(); persist(); renderMission(); } });
-    document.querySelectorAll("[data-choice]").forEach(b => b.onclick = () => { const x = s.choice.options[Number(b.dataset.choice)]; if (x.ok) stepDone(x.fb); else { M.choiceOk = 0; M.wrong++; M.fb = { ok: false, title: "Not quite.", text: x.fb }; G.sfx.bad(); persist(); renderMission(); } });
+    if ($("dback")) $("dback").onclick = () => { const w = M.danger; M.danger = null; M.wrong++; M.note = { kind: "tip", title: "Good instinct.", text: w.fb }; persist(); renderMission(); };
+    if ($("dgo")) $("dgo").onclick = () => { const w = M.danger; M.danger = null; M.wrong++; addHeat(2); G.sfx.bad(); M.note = { kind: "bad", title: "Here's what that does.", text: w.fb }; if (w.img) M.undo = w.img; persist(); renderMission(); };
+    document.querySelectorAll("[data-choice]").forEach(b => b.onclick = () => { const x = s.choice.options[Number(b.dataset.choice)]; if (x.ok) stepDone(x.fb); else { M.choiceOk = 0; M.wrong++; M.note = { kind: "bad", title: "Not quite.", text: x.fb }; G.sfx.bad(); persist(); renderMission(); } });
     const img = $("mimg");
-    if (img && !M.fb && !M.danger) img.onclick = e => {
+    if (img) img.onclick = e => {
+      if (M.busy || M.undo || M.danger) return;
       const r = img.getBoundingClientRect(), nw = img.naturalWidth || 800, nh = img.naturalHeight || 500, x = (e.clientX - r.left) / r.width * nw, y = (e.clientY - r.top) / r.height * nh, pad = 5;
       const inb = b => b && x >= b[0] - pad && x <= b[2] + pad && y >= b[1] - pad && y <= b[3] + pad;
       if (inb(s.target)) return stepDone();
       const w = (s.wrong || []).find(q => inb(q.box));
-      if (!w) { const st = $("mstage"); st.classList.add("shake"); setTimeout(() => st.classList.remove("shake"), 320); G.toast("Nothing useful there. Look again, or take a hint."); return; }
-      if (w.neutral) { G.toast("ℹ️ " + E_(w.fb), 4200); return; }
-      if (w.danger) { M.danger = w; G.sfx.siren(); renderMission(); return; }
+      if (!w) { const st = $("mstage"); st.classList.add("shake"); setTimeout(() => st.classList.remove("shake"), 320); M.note = { kind: "info", text: "Nothing to click there. Look again, or take a hint." }; renderMission(); return; }
+      if (w.neutral) { M.note = { kind: "info", text: w.fb }; renderMission(); return; }
+      if (w.danger) { M.danger = w; G.sfx.bad(); renderMission(); return; }
       M.wrong++; addHeat(w.lvl || 0); G.sfx.bad();
-      M.fb = { ok: false, title: (w.lvl || 0) >= 2 ? "Wrong turn." : "Not that one.", text: w.fb, img: w.img }; persist(); renderMission();
+      M.note = { kind: "bad", title: (w.lvl || 0) >= 2 ? "Wrong turn." : "Not that one.", text: w.fb }; if (w.img) M.undo = w.img; persist(); renderMission();
     };
   }
-
   /* ---- join ---- */
   function drawJoin(full) {
     const taken = claims.names || {}, takenE = claims.emoji || {};

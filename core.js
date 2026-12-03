@@ -17,6 +17,8 @@ const words = s => new Set(G.norm(s).split(" ").filter(w => w.length > 2));
 G.similar = (a, b) => { const na = G.norm(a), nb = G.norm(b); if (!na || !nb) return false; if (na === nb) return true; const A = words(a), W = words(b); if (!A.size || !W.size) return false; let i = 0; A.forEach(w => W.has(w) && i++); return i / Math.max(A.size, W.size) >= 0.75; };
 G.toast = (html, ms = 2800) => { const t = document.createElement("div"); t.className = "toast"; t.innerHTML = html; document.body.appendChild(t); setTimeout(() => t.remove(), ms); };
 G.mission = id => C.missions.find(m => m.id === id);
+// Mission pay: accuracy first. Flawless +100, each wanted star −30, each hint −25, a good decision +50. Never below 100.
+G.missionPay = (m, r) => Math.max(100, (m.base || 300) + (!r.wrong && !r.hints ? 100 : 0) - 30 * (r.heat || 0) - 25 * (r.hints || 0) + (r.choice ? 50 : 0));
 
 /* ---------- audio: optional, mutable, voice lines never overlap ---------- */
 const prefs = (() => { try { return JSON.parse(localStorage.getItem("gto-audio") || "{}"); } catch (e) { return {}; } })();
@@ -43,6 +45,7 @@ G.sfx = {
   ring: () => { for (let i = 0; i < 3; i++) { tone([880, 1100], .14, "sine", .07, i * .45); tone([880, 1100], .14, "sine", .07, i * .45 + .18); } },
   siren: () => { for (let i = 0; i < 6; i++) tone([i % 2 ? 620 : 860], .22, "sawtooth", .045, i * .22); },
   radio: () => { tone([523, 659, 784], .18, "triangle", .07); tone([1047], .3, "triangle", .07, .2); },
+  nice: () => [784, 988, 1175, 1568].forEach((f, i) => tone([f], .16, "square", .045, i * .06)),
   title: () => { tone([110, 165], 1.2, "sawtooth", .05); tone([220, 330], 1, "triangle", .06, .3); }
 };
 // Voice lines: an optional recorded file per line (audio/vo/*.mp3). Played one at a time; text always shown.
@@ -81,33 +84,38 @@ G.callCard = (whoId, lines, opts = {}) => {
 G.passedCard = (title, pay, extra) => { G.sfx.passed(); setTimeout(G.sfx.coin, 900); G.cinematic({ cls: "passed", html: `<div class="mp-k">Mission passed</div><div class="tc-t" style="font-size:clamp(34px,6vw,72px)">${G.esc(title)}</div>${pay == null ? '<div class="mp-pay dim">Practice run</div>' : `<div class="mp-pay">≈ +${G.coins(pay)}</div>`}${extra ? `<div class="tc-s">${extra}</div>` : ""}` }, 3600); };
 G.wantedHTML = n => `<span class="stars" aria-label="Wanted level ${n} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? "on" : ""}">★</i>`).join("")}</span>`;
 
-/* ---------- Opus City map ---------- */
+
+/* ---------- the navigation board: a stylised Opus1 frame using Opus1's real left menu ---------- */
 const ICON = {
   calendar: '<rect x="-12" y="-10" width="24" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M-12 -3h24M-6 -14v6M6 -14v6" stroke="currentColor" stroke-width="3"/>',
-  person: '<circle cx="0" cy="-5" r="6" fill="currentColor"/><path d="M-11 12c1-8 6-11 11-11s10 3 11 11z" fill="currentColor"/>',
+  person: '<circle cx="0" cy="0" r="13" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="0" cy="-3" r="4.5" fill="currentColor"/><path d="M-8 9c2-5 5-6 8-6s6 1 8 6" fill="currentColor"/>',
   people: '<circle cx="-6" cy="-5" r="5" fill="currentColor"/><circle cx="7" cy="-4" r="4" fill="currentColor"/><path d="M-15 11c1-7 5-9 9-9s8 2 9 9zM4 11c1-5 3-7 6-7s6 2 7 7z" fill="currentColor"/>',
   gear: '<circle r="6" fill="none" stroke="currentColor" stroke-width="4"/><path d="M0 -14v5M0 9v5M-14 0h5M9 0h5M-10 -10l4 4M6 6l4 4M-10 10l4-4M6 -6l4-4" stroke="currentColor" stroke-width="4"/>',
   chart: '<path d="M-11 12V2M-3 12V-8M5 12V-2M13 12V-12" stroke="currentColor" stroke-width="5"/>',
-  swap: '<path d="M-12 -5h20l-5-5M12 5h-20l5 5" fill="none" stroke="currentColor" stroke-width="3.5"/>'
+  quilt: '<path d="M-12 -12h10v24h-10zM2 -12h10v10h-10zM2 2h10v10h-10z" fill="currentColor"/>'
 };
-G.mapSVG = (active, unlocked = {}, done = {}) => {
-  const D = C.districts, ay = i => 120 + i * 70, tgt = D.findIndex(d => d.id === active), cur = D[tgt];
-  const bld = (x, w, h, c) => `<rect x="${x}" y="${470 - h}" width="${w}" height="${h}" fill="${c}"/>` + Array.from({ length: Math.floor(h / 26) }, (_, r) => Array.from({ length: Math.floor(w / 18) }, (_, k) => `<rect x="${x + 6 + k * 18}" y="${470 - h + 10 + r * 26}" width="8" height="12" fill="${(r + k) % 3 ? "#ffd86b" : "#3a2a5c"}" opacity=".8"/>`).join("")).join("");
-  return `<svg viewBox="0 0 1000 560" role="img" aria-label="Opus City map"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1a4a"/><stop offset=".7" stop-color="#ff6a6a"/><stop offset="1" stop-color="#ffb35c"/></linearGradient></defs>
-  <rect width="1000" height="560" rx="22" fill="#1a1030"/><rect x="200" y="96" width="780" height="420" rx="16" fill="url(#sky)"/><circle cx="820" cy="300" r="70" fill="#ffd36b" opacity=".85"/>
-  ${bld(230, 90, 150, "#2a1846")}${bld(330, 70, 230, "#24143e")}${bld(410, 110, 180, "#2e1a4f")}${bld(530, 80, 280, "#1f1236")}${bld(620, 120, 160, "#2a1846")}${bld(750, 60, 210, "#24143e")}${bld(820, 130, 140, "#2e1a4f")}
-  <rect x="200" y="470" width="780" height="46" fill="#120a22"/>
-  <text x="590" y="150" text-anchor="middle" font-family="Anton,Impact" font-size="50" fill="#fff" stroke="#1a0f2c" stroke-width="2" paint-order="stroke">${G.esc(cur ? cur.name : "Opus City")}</text>
-  <text x="590" y="188" text-anchor="middle" font-family="Inter" font-weight="800" font-size="20" fill="#fff5e8">${G.esc(cur ? cur.area : "")}</text>
-  <rect x="20" y="20" width="960" height="56" rx="14" fill="#2a2140"/><path d="M40 48H960" stroke="#ffc83a" stroke-width="3" stroke-dasharray="22 16"/>
-  <rect x="560" y="30" width="300" height="36" rx="10" fill="#fff"/><text x="578" y="54" font-family="Inter" font-size="18" fill="#777">Search Highway…</text>
-  <text x="40" y="56" font-family="Anton,Impact" font-size="22" fill="#ffc83a">OPUS CITY</text>
-  <rect x="20" y="96" width="160" height="440" rx="14" fill="#231a36"/>
-  ${D.map((d, i) => { const on = i === tgt, ok = done[d.id], lock = d.soon; return `<g transform="translate(100 ${ay(i)})" style="color:${on ? "#140d22" : lock ? "#6f6390" : "#fff5e8"}">
-    <rect x="-70" y="-28" width="140" height="56" rx="12" fill="${on ? "#24e3c8" : ok ? "#2f4a3e" : "#2f2449"}" stroke="${on ? "#fff" : ok ? "#3ee08f" : "#3a2d57"}" stroke-width="2"/><g transform="translate(-42 0)">${ICON[d.icon] || ""}</g>
-    <text x="-20" y="-3" font-family="Inter" font-weight="800" font-size="12.5" fill="currentColor">${G.esc(d.name.replace(/^The /, ""))}</text>
-    <text x="-20" y="14" font-family="Inter" font-size="10.5" fill="currentColor" opacity=".8">${lock ? "🚧 coming soon" : ok ? "✓ unlocked" : unlocked[d.id] ? "open" : "locked"}</text></g>`; }).join("")}
-  ${tgt >= 0 ? `<g transform="translate(184 ${ay(tgt)})"><text font-size="34" y="12">🏎️</text></g>` : ""}</svg>`;
+G.icon = id => `<svg viewBox="-16 -16 32 32" aria-hidden="true">${ICON[id] || ""}</svg>`;
+G.navBoard = (area, visited = {}, inner = "") => {
+  const E = G.esc, g = C.nav.find(x => x.id === area) || C.nav[0];
+  return `<div class="navb" role="img" aria-label="Opus1 navigation: ${E(g.label)} menu">
+    <div class="nb-top"><span class="nb-burger">☰</span><span class="nb-brand">Opus City</span><span class="nb-search">🔍 Search</span></div>
+    <div class="nb-body"><div class="nb-rail">${C.nav.map(x => `<span class="nb-ic ${x.id === g.id ? "on" : visited[x.id] ? "ok" : ""}" title="${E(x.label)}">${G.icon(x.icon)}</span>`).join("")}</div>
+      <div class="nb-menu"><div class="nb-h">${E(g.label)}</div>${g.items.map(t => `<div class="nb-i">${E(t)}</div>`).join("")}${g.hq ? '<div class="nb-note">Set up centrally by HQ</div>' : ""}</div>
+      ${inner ? `<div class="nb-city">${inner}</div>` : ""}</div></div>`;
+};
+
+/* ---------- teaching slides: real screen + numbered callouts that match the list ---------- */
+const DIMS = { "shots/dash-credits.jpg": [750, 255] };
+G.dims = src => DIMS[src] || [800, 500];
+G.slideHTML = (deck, i) => {
+  const E = G.esc, D = C.teach[deck], sl = D.slides[i] || {}, marks = sl.marks || [];
+  const head = `<div class="row" style="gap:8px"><span class="pill">${E(D.title)} · ${i + 1} of ${D.slides.length}</span>${sl.tag ? `<span class="tag">${E(sl.tag)}</span>` : ""}</div>`;
+  if (!sl.img) return `<div class="tcard rise">${head}<h2 class="qbig">${E(sl.title)}</h2><p class="lede big">${E(sl.text)}</p></div>`;
+  const [w, h] = G.dims(sl.img);
+  return `<div class="teach rise"><div class="tleft"><div class="tshot" style="max-width:${Math.round(w * 1.25)}px"><img src="${E(sl.img)}" alt="Opus1 screen from the Hogwarts test school">${marks.map((m, k) => `<span class="mk" style="left:${m.x / w * 100}%;top:${m.y / h * 100}%;animation-delay:${.25 + k * .18}s">${m.n}</span>`).join("")}</div>${sl.nav ? G.navBoard("calendar") : ""}</div>
+    <div class="tside">${head}<h2 class="qbig" style="font-size:clamp(24px,2.6vw,36px)">${E(sl.title)}</h2><p class="lede">${E(sl.text)}</p>
+      ${marks.length ? `<ol class="mlist">${marks.map((m, k) => `<li class="rise" style="animation-delay:${.25 + k * .18}s"><span class="mk s">${m.n}</span><span>${E(m.t)}</span></li>`).join("")}</ol>` : ""}
+</div></div>`;
 };
 
 /* ---------- timer ---------- */
@@ -115,53 +123,65 @@ G.remain = S => !S ? 0 : S.paused ? S.paused : S.endsAt ? Math.max(0, S.endsAt -
 G.timerHTML = S => {
   if (!S || (!S.endsAt && !S.paused)) return "";
   const r = G.remain(S), pct = S.dur ? Math.max(0, Math.min(100, r / S.dur * 100)) : 0;
-  return `<div class="row" style="gap:12px"><div class="timer" style="flex:1"><i style="width:${pct}%"></i></div><b class="disp" style="font-size:24px;min-width:52px;text-align:right">${S.paused ? "II" : Math.ceil(r / 1000)}</b></div>`;
+  return `<div class="row" style="gap:12px"><div class="timer ${r < 10000 && !S.paused ? "low" : ""}" style="flex:1"><i style="width:${pct}%"></i></div><b class="disp" style="font-size:24px;min-width:52px;text-align:right">${S.paused ? "II" : Math.ceil(r / 1000)}</b></div>`;
 };
+G.quizItem = v => (C.quiz[v.set] || { items: [] }).items[v.i] || {};
 
-/* ---------- the shared "big screen" view, used by the Stage and by every player ---------- */
+/* ---------- the shared view, used by the Stage and by every player (o.player = answers are clickable here) ---------- */
 G.top5 = (S, players) => `<div class="lb">${Object.keys(players).map(u => ({ u, c: S.coins?.[u] ?? G.START })).sort((a, b) => b.c - a.c).slice(0, 5).map((r, i) => `<div class="r rise" style="animation-delay:${i * .05}s"><span class="disp">${i + 1}</span><b>${G.esc(players[r.u].emoji)}</b><span>${G.esc(players[r.u].name)}</span>${G.coins(r.c)}</div>`).join("") || '<span class="dim">No crew yet.</span>'}</div>`;
+const LET = "ABCD";
 G.renderMain = (S, players, o = {}) => {
-  const v = S.view || {}, ph = S.phase, n = Object.keys(players).length, E = G.esc;
+  const v = S.view || {}, ph = S.phase, n = Object.keys(players).length, E = G.esc, P = !!o.player;
+  const count = (k, what) => P ? "" : `<div class="dim" style="margin-top:10px">${k || 0} of ${n} ${what}</div>`;
   if (ph === "lobby") return `<div class="lobbygrid"><div class="grid" style="gap:18px"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="lede">${E(C.edition)}</p>
     <div class="crew">${Object.values(players).map(p => `<span class="p"><b>${E(p.emoji)}</b>${E(p.name)}</span>`).join("") || '<span class="dim">The streets are quiet…</span>'}</div></div>
     ${o.joinBox || ""}</div>`;
-  if (ph === "cine") { const c = C.cine[v.id] || {}; return `<div class="grid" style="gap:18px;max-width:900px"><div class="tc-k">${E(c.kicker)}</div><h2 class="qbig">${E(c.title)}</h2><p class="lede">${E(c.sub)}</p>${c.call ? `<div class="card row" style="gap:16px;align-items:flex-start">${G.portrait(c.call.who, 64)}<div><b>${E(G.who(c.call.who).name)}</b>${c.call.lines.map(l => `<p style="margin:6px 0">${E(l)}</p>`).join("")}</div></div>` : ""}</div>`; }
-  if (ph === "map") return `<div class="split2"><div class="mapwrap">${G.mapSVG(v.to, S.unlocked || {}, S.unlocked || {})}</div><div class="grid" style="gap:14px"><div class="radio"><b>📻 Payam FM</b><p>${E(v.radio || "")}</p><span class="dim">— Chopin Broccoli</span></div><div><span class="dice" data-dice="${v.dice}">🎲</span></div><div class="big" style="font-size:26px" data-crate>${E(v.crate)}</div>${G.top5(S, players)}</div></div>`;
-  if (ph === "rapid" || ph === "rapid-reveal") {
-    const rev = ph === "rapid-reveal", it = v.item || {}, frame = { opus: "Inside Opus1", family: "Talking to a family", money: "Money matters" }[it.ctx] || "";
-    return `<div class="pill" style="justify-self:start">${E(v.title)} · ${(v.i || 0) + 1} of ${v.of}</div><div class="stroop ctx-${E(it.ctx)}"><span class="ctxlbl">${E(frame)}</span><span class="word">${E(it.word)}</span></div><h2 class="qbig" style="font-size:clamp(24px,3vw,40px)">${E(it.prompt)}</h2>
-      <div class="sopts">${(it.options || []).map((t, i) => `<div class="sopt ${rev ? (i === v.a ? "truth" : "gone") : ""}">${E(t)}${rev ? `<span class="fool" style="color:${i === v.a ? "var(--good)" : "var(--pink)"}">${(v.counts || [])[i] || 0}</span>` : ""}</div>`).join("")}</div>
-      ${rev ? `<p class="lede" style="margin-top:12px">${E(v.why)}</p>` : `<div class="dim" style="margin-top:10px">${v.n || 0} of ${n} answered</div>`}`;
+  if (ph === "chapter") return `<div class="split2"><div>${G.navBoard(v.area, S.unlocked || {})}</div><div class="grid" style="gap:14px;align-content:start">
+    <div class="tc-k">Chapter ${E(v.n)}</div><h2 class="qbig">${E(v.title)}</h2><p class="lede"><b>By the end:</b> ${E(v.goal)}</p>
+    <div class="row" style="gap:14px"><span class="dice" data-dice="${v.dice}">🎲</span><div class="big" style="font-size:22px" data-crate>${E(v.crate)}</div></div>${G.top5(S, players)}</div></div>`;
+  if (ph === "teach") return G.slideHTML(v.deck, v.i || 0);
+  if (ph === "quiz" || ph === "quiz-reveal") {
+    const rev = ph === "quiz-reveal", it = G.quizItem(v), Q = C.quiz[v.set], ord = v.order || (it.options || []).map((_, i) => i), mine = o.mine, open = P && !rev && mine == null;
+    return `<div class="row" style="gap:8px"><span class="pill">${E(Q.title)} · ${(v.i || 0) + 1} of ${v.of}</span><span class="pill ${it.kind === "scenario" ? "scen" : ""}">${it.kind === "scenario" ? "Scenario" : "Quick check"}</span></div>
+      <h2 class="qbig q2">${E(it.prompt)}</h2>
+      <div class="qopts">${ord.map((k, j) => { const cls = rev ? (k === it.a ? "truth" : mine == k ? "wrongpick" : "gone") : mine == k ? "on" : ""; const inner = `<span class="ql">${LET[j]}</span><span class="qt">${E(it.options[k])}</span>${rev ? `<span class="qc">${(v.counts || [])[k] || 0}</span>` : ""}`;
+        return open ? `<button class="qo" data-qa="${k}">${inner}</button>` : `<div class="qo ${cls}">${inner}</div>`; }).join("")}</div>
+      ${rev ? `<div class="why rise"><b>Why:</b> ${E(it.why)}${it.reply ? `<div class="reply"><span class="dim">What you could say</span>${E(it.reply)}</div>` : ""}</div>` : count(v.n, "answered")}`;
   }
   if (ph === "bluff-write") return `<div class="pill" style="justify-self:start">The Great Opus Bluff · write a convincing fake</div><h2 class="qbig">${E(v.q)}</h2><div class="row" style="font-size:22px"><b class="disp" style="font-size:40px;color:var(--teal)">${v.n || 0}</b><span class="dim">of ${n} fakes in</span></div>`;
   if (ph === "bluff-vote" || ph === "bluff-reveal") {
-    const rev = ph === "bluff-reveal", order = v.order || [], gone = rev ? order.slice(0, v.rev) : [], done = rev && v.rev >= order.length;
-    return `<div class="pill" style="justify-self:start">${rev ? "The reveal" : "Find the real answer · wager on your device"}</div><h2 class="qbig" style="font-size:clamp(26px,3.2vw,44px)">${E(v.q)}</h2>
-      <div class="sopts">${(v.opts || []).map(op => { const g = gone.includes(op.id), t = done && op.id === v.truthId; return `<div class="sopt ${g ? "gone" : ""} ${t ? "truth" : ""}">${E(op.t)}${g ? `<span class="fool">fooled ${v.counts[op.id]}</span>` : ""}${t ? `<span class="stamp">THE TRUTH · ${v.counts[op.id]} found it</span>` : ""}</div>`; }).join("")}</div>
-      ${!rev ? `<div class="dim" style="margin-top:12px">${v.n || 0} of ${n} votes in</div>` : ""}`;
+    const rev = ph === "bluff-reveal", order = v.order || [], gone = rev ? order.slice(0, v.rev) : [], done = rev && v.rev >= order.length, ownId = o.ownId, s = o.sel;
+    return `<div class="pill" style="justify-self:start">${rev ? "The reveal" : "Find the real answer"}</div><h2 class="qbig" style="font-size:clamp(26px,3.2vw,44px)">${E(v.q)}</h2>
+      <div class="sopts">${(v.opts || []).map(op => { const g = gone.includes(op.id), t = done && op.id === v.truthId;
+        if (P && !rev) return `<button class="sopt pick ${s === op.id ? "on" : ""}" data-o="${E(op.id)}" ${op.id === ownId || o.locked ? "disabled" : ""}>${E(op.t)}${op.id === ownId ? " <span class='dim'>(yours)</span>" : ""}</button>`;
+        return `<div class="sopt ${g ? "gone" : ""} ${t ? "truth" : ""}">${E(op.t)}${g ? `<span class="fool">fooled ${v.counts[op.id]}</span>` : ""}${t ? `<span class="stamp">THE TRUTH · ${v.counts[op.id]} found it</span>` : ""}</div>`; }).join("")}</div>
+      ${!rev ? count(v.n, "votes in") : ""}`;
   }
-  if (ph === "learn") return `<div class="learn"><div class="grid" style="gap:12px"><span class="tag">${E(v.tag || "Opus1")}</span><h2 class="qbig">${E(v.title)}</h2><p class="lede">${E(v.body)}</p></div><div>${v.img ? `<img src="${E(v.img)}" alt="Opus1 screen from the Hogwarts test school">` : G.top5(S, players)}</div></div>`;
+  if (ph === "learn") return `<div class="learn"><div class="grid" style="gap:12px"><span class="tag">${E(v.tag || "Opus1")}</span><h2 class="qbig">${E(v.title)}</h2><p class="lede">${E(v.body)}</p></div><div>${v.img ? `<img src="${E(v.img)}" alt="Opus1 screen from the Hogwarts test school" style="max-width:1000px">` : G.top5(S, players)}</div></div>`;
   if (ph === "majority" || ph === "majority-reveal") {
     const rev = ph === "majority-reveal", counts = v.counts || [], max = Math.max(1, ...counts);
     return `<div class="pill" style="justify-self:start">Majority Rules · ${rev ? "the room has spoken" : "pick your favourite, then predict the room's"}</div><h2 class="qbig" style="font-size:clamp(26px,3.2vw,44px)">${E(C.majority.q)}</h2>
-      <div class="bars">${C.majority.options.map((op, i) => `<div class="barrow ${rev && (v.top || []).includes(i) ? "top" : ""}"><span>${E(op.t)}</span><span class="b"><i data-w="${rev ? counts[i] / max * 100 : 0}"></i></span><span class="disp">${rev ? counts[i] : ""}</span></div>`).join("")}</div>${!rev ? `<div class="dim" style="margin-top:10px">${v.n || 0} of ${n} in</div>` : ""}`;
+      ${rev ? `<div class="bars">${C.majority.options.map((op, i) => `<div class="barrow ${(v.top || []).includes(i) ? "top" : ""}"><span>${E(op.t)}</span><span class="b"><i data-w="${counts[i] / max * 100}"></i></span><span class="disp">${counts[i]}</span></div>`).join("")}</div>` : `<p class="lede">${P ? "Make your picks on the right." : ""}</p>${count(v.n, "in")}`}`;
   }
   if (ph === "missions") {
     const tot = Math.max(1, v.total || n);
-    return `<div class="split2"><div class="mapwrap">${G.mapSVG(v.district, S.unlocked || {}, S.unlocked || {})}</div><div class="grid" style="gap:14px"><div class="pill" style="justify-self:start">Hogwarts missions · real Opus1 screens</div>
+    return `<div class="split2"><div>${G.navBoard(v.area, S.unlocked || {})}</div><div class="grid" style="gap:14px;align-content:start"><div class="pill" style="justify-self:start">${v.guided ? "Guided practice" : "Mission"} · self-paced on your own screen</div>
       ${(v.ids || []).map(id => { const m = G.mission(id), d = (v.done || {})[id] || 0, p = (v.prog || {})[id] || 0; return `<div><div class="row" style="justify-content:space-between;font-weight:800;font-size:19px"><span>${E(m.title)}</span><span class="disp">${d} / ${tot}</span></div><div class="timer" style="height:16px;margin-top:6px"><i style="width:${d / tot * 100}%"></i></div><div class="dim" style="font-size:13px;margin-top:4px">${p} in progress · ${m.steps.length} steps</div></div>`; }).join("")}
-      <div class="card" style="font-size:16px">${(S.unlocked || {})[v.district] ? `🔓 <b>${E((C.districts.find(d => d.id === v.district) || {}).name)} unlocked!</b> Room bonus paid.` : `🔒 The district unlocks when 60% of the crew completes a mission here.`}</div></div></div>`;
+      <p class="dim">Take your time. Your host moves on when the crew is done.</p></div></div>`;
   }
   if (ph === "quip" || ph === "quip-result") {
-    const res = ph === "quip-result";
+    const res = ph === "quip-result", pick = P && !res && !o.locked;
+    const side = s => pick ? `<button class="q pick ${o.voted === s ? "on" : ""}" data-q="${s}">${E(v[s])}</button>` : `<div class="q ${res && (s === "a" ? v.va > v.vb : v.vb > v.va) ? "win" : ""} ${o.voted === s ? "on" : ""}">${E(v[s])}${res ? `<div class="disp" style="font-size:36px;color:var(--gold);margin-top:8px">${s === "a" ? v.va : v.vb} 🗳️</div>` : ""}</div>`;
     return `<div class="pill" style="justify-self:start">Quip face-off ${(v.i || 0) + 1} of ${v.of}</div><h2 class="qbig" style="font-size:clamp(24px,3vw,40px)">${E(v.prompt)}</h2>
-      <div class="vs"><div class="q ${res && v.va > v.vb ? "win" : ""}">${E(v.a)}${res ? `<div class="disp" style="font-size:36px;color:var(--gold);margin-top:8px">${v.va} 🗳️</div>` : ""}</div><div class="x">VS</div><div class="q ${res && v.vb > v.va ? "win" : ""}">${E(v.b)}${res ? `<div class="disp" style="font-size:36px;color:var(--gold);margin-top:8px">${v.vb} 🗳️</div>` : ""}</div></div>${!res ? `<div class="dim" style="margin-top:10px">${v.n || 0} votes in · authors stay anonymous</div>` : ""}`;
+      <div class="vs">${side("a")}<div class="x">VS</div>${side("b")}</div>${!res ? count(v.n, "votes in · authors stay anonymous") : ""}`;
   }
-  if (ph === "wager-bonus") return `<div class="split2"><div class="mapwrap">${G.mapSVG("cityhall", S.unlocked || {}, S.unlocked || {})}</div><div class="grid" style="gap:14px"><h2 class="qbig">The Last Score</h2><p class="lede">One question. Wager what you dare. Nobody drops below ${G.coins(G.FLOOR)}.</p><div class="card">🚗 Getaway cars sent to <b>${v.n}</b> crew ${v.n === 1 ? "member" : "members"} who needed a boost.</div></div></div>`;
+  if (ph === "wager-bonus") return `<div class="split2"><div>${G.navBoard("reporting", S.unlocked || {})}</div><div class="grid" style="gap:14px;align-content:start"><h2 class="qbig">The Last Score</h2><p class="lede">One question. Wager what you dare. Nobody drops below ${G.coins(G.FLOOR)}.</p><div class="card">🚗 Getaway cars sent to <b>${v.n}</b> crew ${v.n === 1 ? "member" : "members"} who needed a boost.</div></div></div>`;
   if (ph === "wager" || ph === "wager-reveal") {
-    const rev = ph === "wager-reveal";
+    const rev = ph === "wager-reveal", a = o.sel;
     return `<div class="pill" style="justify-self:start">The Last Score · ${rev ? "the vault opens" : "answer and wager"}</div><h2 class="qbig" style="font-size:clamp(24px,3vw,40px)">${E(C.wager.q)}</h2>
-      <div class="sopts">${C.wager.options.map((t, i) => `<div class="sopt ${rev ? (i === v.answer ? "truth" : "gone") : ""}">${E(t)}${rev ? `<span class="fool" style="color:${i === v.answer ? "var(--good)" : "var(--pink)"}">${(v.counts || [])[i] || 0}</span>` : ""}</div>`).join("")}</div>${rev ? `<p class="lede">${E(C.wager.learn)}</p>` : `<div class="dim" style="margin-top:10px">${v.n || 0} of ${n} wagers locked</div>`}`;
+      <div class="qopts">${C.wager.options.map((t, i) => { const inner = `<span class="ql">${LET[i]}</span><span class="qt">${E(t)}</span>${rev ? `<span class="qc">${(v.counts || [])[i] || 0}</span>` : ""}`;
+        return P && !rev && !o.locked ? `<button class="qo ${a == i ? "on" : ""}" data-a="${i}">${inner}</button>` : `<div class="qo ${rev ? (i === v.answer ? "truth" : a == i ? "wrongpick" : "gone") : a == i ? "on" : ""}">${inner}</div>`; }).join("")}</div>
+      ${rev ? `<div class="why rise">${E(C.wager.learn)}</div>` : count(v.n, "wagers locked")}`;
   }
   if (ph === "podium") {
     const r = v.rank || [], rev = v.rev || 0;
@@ -174,27 +194,23 @@ G.renderMain = (S, players, o = {}) => {
 // Plays the shared animations (dice, bars) after renderMain output is in the page.
 G.afterMain = (root, S, changed) => {
   requestAnimationFrame(() => root.querySelectorAll("[data-w]").forEach(i => i.style.width = i.dataset.w + "%"));
-  const d = root.querySelector("[data-dice]"), c = root.querySelector("[data-crate]");
-  if (d && changed) { d.classList.add("roll"); if (c) c.style.visibility = "hidden"; G.sfx.dice(); setTimeout(() => { d.classList.remove("roll"); d.textContent = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][Number(d.dataset.dice) - 1] || "🎲"; if (c) c.style.visibility = ""; G.sfx.radio(); }, 1400); }
-  else if (d) d.textContent = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][Number(d.dataset.dice) - 1] || "🎲";
+  const d = root.querySelector("[data-dice]"), c = root.querySelector("[data-crate]"), face = () => ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][Number(d.dataset.dice) - 1] || "🎲";
+  if (d && changed) { d.classList.add("roll"); if (c) c.style.visibility = "hidden"; G.sfx.dice(); setTimeout(() => { d.classList.remove("roll"); d.textContent = face(); if (c) c.style.visibility = ""; G.sfx.coin(); }, 1300); }
+  else if (d) d.textContent = face();
 };
-// Phase-change cinematics, played locally on every screen.
+// Phase-change effects, played locally on every screen. Only chapters get a title card.
 G.phaseFx = (S, prevKey, key) => {
   if (prevKey == null || prevKey === key) return;
   const v = S.view || {};
-  if (S.phase === "cine" && C.cine[v.id]) { const c = C.cine[v.id]; G.titleCard(c.kicker, c.title, c.sub, 3600); }
-  else if (S.phase === "missions") { const m = G.mission((v.ids || [])[0]); const d = C.districts.find(x => x.id === v.district); G.titleCard(d ? d.name : "Missions", (v.ids || []).map(id => G.mission(id).title).join(" · "), "Missions are live. Play them on your own device.", 2800); }
-  else if (S.phase === "rapid" && v.i === 0) G.titleCard("Rapid round", v.title, C.rapid[v.set] ? C.rapid[v.set].sub : "", 2400);
+  if (S.phase === "chapter") G.titleCard("Chapter " + v.n, v.title, "", 2200);
   else if (S.phase.endsWith("reveal") || S.phase === "learn") G.sfx.reveal();
 };
-// Host-triggered effects (test previews and live cues): S.fx = {type, id, at}
+// Host-triggered previews: S.fx = {type, id, at}
 let lastFx = 0;
 G.playFx = S => {
   const f = S && S.fx; if (!f || !f.at || f.at <= lastFx) return; const first = !lastFx; lastFx = f.at; if (first && B.now() - f.at > 8000) return;
-  if (f.type === "call") G.callCard(f.id, f.lines || [G.who(f.id).role]);
-  if (f.type === "title") { const c = C.cine[f.id]; if (c) G.titleCard(c.kicker, c.title, c.sub); }
+  if (f.type === "title") G.titleCard("Chapter 1", "Welcome to Opus1", "", 2200);
   if (f.type === "passed") G.passedCard("Test Mission", 550, "Preview of the mission-passed sequence.");
-  if (f.type === "wanted") { G.sfx.siren(); G.cinematic({ cls: "wanted", html: `<div class="mp-k" style="color:var(--bad)">Wanted level</div>${G.wantedHTML(5)}<div class="tc-s">Preview of the five-star sequence.</div>` }, 3000); }
-  if (f.type === "radio") { G.sfx.radio(); G.toast(`📻 <b>Payam FM</b> · ${G.esc(f.lines ? f.lines[0] : C.radio[0])}`, 5000); }
+  if (f.type === "nice") { G.sfx.coin(); G.cinematic({ cls: "nicefx", noClose: true, html: '<div class="nice">NICE!</div>' }, 900); }
 };
 })();
