@@ -1,0 +1,9 @@
+/* Grand Theft Opus — visual theme. Ira: change colours, fonts and the coin here without touching game logic.
+   The coin image is assets/coin.png (any square PNG works). Character colours live in content.js (cast). */
+:root{
+  --bg:#140d22; --bg2:#1f1433; --card:#251a3d; --line:#3a2d57;
+  --ink:#fff5e8; --dim:#b8abcf;
+  --pink:#ff3d8b; --teal:#24e3c8; --gold:#ffc83a; --violet:#8b5cf6; --bad:#ff5a5a; --good:#3ee08f;
+  --font-display: Anton, Impact, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+}

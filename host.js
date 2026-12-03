@@ -1,0 +1,308 @@
+// Grand Theft Opus — host engine (#host). Only the host's browser runs the game and writes scores.
+(function () {
+"use strict";
+const C = window.GTO_CONTENT, B = window.GTO_BACKEND, G = window.GTO, E_ = G.esc;
+const app = document.getElementById("app");
+const LOCALQ = B.local ? "&local" : "";
+const rp = (R, p) => `rooms/${R}/${p}`;
+
+async function newRoom(me, test) {
+  const L = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  for (let i = 0; i < 30; i++) {
+    const code = Array.from({ length: 4 }, () => L[G.rnd(0, L.length - 1)]).join("");
+    if (!(await B.get(`rooms/${code}/meta`))) { await B.set(`rooms/${code}/meta`, { host: me, created: B.now(), test: !!test }); return code; }
+  }
+  throw new Error("Couldn't find a free room code. Try again.");
+}
+
+window.GTO_HOST = async function runHost() {
+  const me = await B.init();
+  const P = new URLSearchParams(location.search);
+  let ROOM = (P.get("room") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  if (!ROOM) { try { ROOM = localStorage.getItem("gto-host-room") || ""; } catch (e) {} if (ROOM) { const m = await B.get(`rooms/${ROOM}/meta`); if (!m || m.host !== me || m.ended) ROOM = ""; } }
+  if (!ROOM) ROOM = await newRoom(me, false);
+  try { localStorage.setItem("gto-host-room", ROOM); } catch (e) {}
+  const meta = await B.get(rp(ROOM, "meta"));
+  if (!meta || meta.host !== me) { app.innerHTML = `<div class="ctl"><div class="card">Room ${E_(ROOM)} belongs to another host (or another browser). <a class="btn" href="?${LOCALQ.slice(1)}#host">Start a new room</a></div></div>`; return; }
+  const TEST = !!meta.test;
+  history.replaceState(null, "", `?room=${ROOM}${LOCALQ}#host`);
+
+  let S = (await B.get(rp(ROOM, "state"))) || { phase: "lobby", step: 0, coins: {}, view: {}, endsAt: 0, dur: 0, paused: 0 };
+  let E = (await B.get(`rooms/${ROOM}/private/${me}/engine`)) || {};
+  E = Object.assign({ shown: {}, struck: {}, truthHit: {}, opts: {}, awarded: {}, pairs: [], qp: {}, order: [], rt: {}, unshown: [] }, E);
+  E.order = Object.values(E.order || {}); E.pairs = Object.values(E.pairs || {}); E.unshown = Object.values(E.unshown || {});
+  S.coins = S.coins || {}; S.view = S.view || {}; S.unlocked = S.unlocked || {}; S.badges = S.badges || {};
+  let players = {}, inputs = {}, connected = true, ready = false;
+  let lastS = "", lastE = "";
+  const save = () => { const js = JSON.stringify(S), je = JSON.stringify(E); if (js !== lastS) { lastS = js; B.set(rp(ROOM, "state"), S); } if (je !== lastE) { lastE = je; B.set(`rooms/${ROOM}/private/${me}/engine`, E); } };
+  const priv = {};
+  const note = (u, d, why) => { priv[`${u}/last`] = { d, why, at: B.now() }; };
+  const flush = () => { if (Object.keys(priv).length) { B.update(rp(ROOM, "private"), Object.assign({}, priv)); Object.keys(priv).forEach(k => delete priv[k]); } };
+  function add(u, d, why) { if (!players[u]) return; const cur = S.coins[u] ?? G.START, nv = Math.max(G.FLOOR, cur + d); S.coins[u] = nv; note(u, nv - cur, why); }
+  const active = () => Object.keys(players);
+  const setTimer = sec => { S.dur = sec * 1000; S.endsAt = B.now() + S.dur; S.paused = 0; };
+  const clearTimer = () => { S.endsAt = 0; S.paused = 0; S.dur = 0; };
+  const rankList = () => active().map(u => ({ u, name: players[u].name, emoji: players[u].emoji, c: S.coins[u] ?? G.START })).sort((a, b) => b.c - a.c);
+  const inp = (u, f) => inputs[u] && inputs[u][f];
+
+  B.onConnected(c => { connected = c; render(); });
+  B.on(rp(ROOM, "players"), v => {
+    players = v || {};
+    Object.keys(players).forEach(u => { if (S.coins[u] == null) S.coins[u] = G.START; if (E.qp[u] == null) { E.order.push(u); E.qp[u] = Math.floor((E.order.length - 1) / 2) % C.quipPrompts.length; B.set(`rooms/${ROOM}/private/${u}/qp`, E.qp[u]); } });
+    save(); render();
+  });
+  B.on(rp(ROOM, "inputs"), v => { inputs = v || {}; onInputs(); render(); });
+
+  /* ---------- running order ---------- */
+  function goStep(i) {
+    if (i < 0 || i >= C.script.length) return;
+    S.step = i; clearTimer(); const s = C.script[i]; S.fx = null;
+    if (s.t === "lobby") { S.phase = "lobby"; S.view = {}; }
+    if (s.t === "cine") { S.phase = "cine"; S.view = { id: s.id }; }
+    if (s.t === "map") {
+      const d = G.rnd(1, 6); S.phase = "map"; S.view = { to: s.to, dice: d, crate: "", radio: C.radio[G.rnd(0, C.radio.length - 1)] };
+      if (d <= 2) S.view.crate = "Quiet streets. No crates this time.";
+      else if (d <= 4) { S.view.crate = "Coin drop! Everyone +50"; active().forEach(u => add(u, 50, "Coin drop")); }
+      else if (d === 5) { const u = G.shuffle(active())[0]; if (u) { add(u, 300, "Golden crate!"); S.view.crate = `Golden crate for ${players[u].emoji} ${players[u].name}: +300`; } }
+      else { S.view.crate = "Mystery crates for everyone! Check your screen."; active().forEach(u => add(u, G.rnd(0, 6) * 50, "Mystery crate")); }
+    }
+    if (s.t === "rapid") startRapid(s.set, 0);
+    if (s.t === "bluff") { const q = C.bluffs[s.q]; S.phase = "bluff-write"; S.view = { qi: s.q, q: q.q, n: 0 }; setTimer(50); }
+    if (s.t === "majority") { S.phase = "majority"; S.view = { n: 0 }; setTimer(40); }
+    if (s.t === "missions") { const m = G.mission(s.ids[0]); S.phase = "missions"; S.view = { ids: s.ids, district: m.district, done: {}, prog: {}, total: active().length }; setTimer(s.time || 300); }
+    if (s.t === "quip") { buildPairs(); if (!E.pairs.length) return goStep(i + 1); startPair(0); }
+    if (s.t === "wager") { S.phase = "wager-bonus"; const ranked = active().sort((a, b) => (S.coins[a] || 0) - (S.coins[b] || 0)), lucky = ranked.slice(0, Math.floor(ranked.length / 3)); lucky.forEach(u => add(u, G.rnd(2, 6) * 50, "Getaway car bonus")); S.view = { n: lucky.length }; }
+    if (s.t === "podium") { S.phase = "podium"; S.view = { rev: 0, rank: rankList() }; }
+    flush(); save(); render();
+  }
+  function startRapid(set, i) {
+    const R = C.rapid[set], it = R.items[i]; S.phase = "rapid";
+    S.view = { set, title: R.title, i, of: R.items.length, item: { ctx: it.ctx, word: it.word, prompt: it.prompt, options: it.options }, n: 0, start: B.now() };
+    E.rt = {}; setTimer(R.secs || 14);
+  }
+  function scoreRapid() {
+    const v = S.view, R = C.rapid[v.set], it = R.items[v.i], f = `r_${v.set}_${v.i}`, counts = it.options.map(() => 0), lim = (R.secs || 14) * 1000;
+    active().forEach(u => { const a = inp(u, f); if (a == null) return; counts[a] = (counts[a] || 0) + 1; if (Number(a) === it.a) { const dt = (E.rt[u] || B.now()) - v.start; add(u, 100 + Math.max(0, Math.round(50 * (1 - dt / lim))), "Sharp! Fast and correct."); } else note(u, 0, "Not quite — see the big screen."); });
+    S.phase = "rapid-reveal"; S.view = Object.assign({}, v, { a: it.a, why: it.why, counts }); clearTimer();
+  }
+
+  function onInputs() {
+    const ph = S.phase, v = S.view, all = active().length;
+    if (ph === "rapid") { const f = `r_${v.set}_${v.i}`; active().forEach(u => { if (inp(u, f) != null && !E.rt[u]) E.rt[u] = B.now(); }); v.n = active().filter(u => inp(u, f) != null).length; save(); if (all && v.n >= all) next(ph); }
+    else if (ph === "bluff-write") {
+      const q = C.bluffs[v.qi], re = new RegExp(q.truthRe, "i"); E.truthHit[v.qi] = E.truthHit[v.qi] || {};
+      active().forEach(u => { const b = inp(u, "b" + v.qi); if (!b) return; if (re.test(b) || G.similar(b, q.truth)) { if (!E.truthHit[v.qi][u]) { E.truthHit[v.qi][u] = 1; add(u, 150, "Too close to the truth! Bonus — now write another fake."); } else note(u, 0, "Still too close to the truth. Try another fake."); B.set(rp(ROOM, `inputs/${u}/b${v.qi}`), null); } });
+      v.n = active().filter(u => inp(u, "b" + v.qi)).length; flush(); save(); if (all && v.n >= all) next(ph);
+    } else if (ph === "bluff-vote") { v.n = active().filter(u => inp(u, "v" + v.qi)).length; save(); if (all && v.n >= all) next(ph); }
+    else if (ph === "majority") { v.n = active().filter(u => inp(u, "mp") != null).length; save(); if (all && v.n >= all) next(ph); }
+    else if (ph === "missions") {
+      const done = {}, prog = {};
+      (v.ids || []).forEach(id => {
+        done[id] = 0; prog[id] = 0;
+        active().forEach(u => {
+          const r = inp(u, "ms_" + id); if (inp(u, "mp_" + id) != null && !r) prog[id]++;
+          if (!r) return; done[id]++;
+          const k = u + "|" + id; if (E.awarded[k]) return; E.awarded[k] = 1;
+          const m = G.mission(id), [, ms, wrong, hints, heat, choice] = String(r).split("|").map(Number);
+          let pts = (m.base || 400) + ((!wrong && !hints) ? 150 : 0) - 40 * (heat || 0) - 50 * (hints || 0) + (choice ? 50 : 0);
+          pts = Math.max(150, pts); if ((ms || 0) < 3000) pts = 50;
+          add(u, pts, `Mission passed: ${m.title}${!wrong && !hints ? " · flawless bonus" : ""}${heat ? ` · heat −${40 * heat}` : ""}`);
+          S.badges[u] = S.badges[u] || {}; S.badges[u][m.district] = 1;
+        });
+      });
+      v.done = done; v.prog = prog; v.total = all;
+      const d = v.district, finished = active().filter(u => (v.ids || []).some(id => inp(u, "ms_" + id))).length;
+      if (all && !S.unlocked[d] && finished / all >= 0.6) { S.unlocked[d] = true; active().forEach(u => add(u, 100, `Room unlocked ${(C.districts.find(x => x.id === d) || {}).name}`)); }
+      flush(); save();
+    } else if (ph === "quip") { const pr = E.pairs[v.i]; if (!pr) return; const voters = active().filter(u => u !== pr.a && u !== pr.b); v.n = voters.filter(u => inp(u, "qv" + v.i)).length; save(); if (voters.length && v.n >= voters.length) next(ph); }
+    else if (ph === "wager") { v.n = active().filter(u => inp(u, "ha") != null).length; save(); if (all && v.n >= all) next(ph); }
+  }
+
+  function buildOptions() {
+    const qi = S.view.qi, q = C.bluffs[qi], struck = E.struck[qi] || {};
+    const subs = active().map(u => ({ u, t: (inp(u, "b" + qi) || "").trim() })).filter(x => x.t && !struck[x.u]);
+    const groups = []; subs.forEach(s => { const g = groups.find(g => G.similar(g.t, s.t)); if (g) g.authors.push(s.u); else groups.push({ t: s.t, authors: [s.u] }); });
+    groups.forEach(g => g.pri = Math.min(...g.authors.map(a => E.shown[a] || 0)) + Math.random() * .5); groups.sort((a, b) => a.pri - b.pri);
+    const picked = groups.slice(0, 5); G.shuffle(q.house).forEach(h => { if (picked.length < 3) picked.push({ t: h, authors: [] }); });
+    picked.forEach(g => g.authors.forEach(a => E.shown[a] = (E.shown[a] || 0) + 1));
+    const all = G.shuffle([...picked.map(g => ({ t: g.t, authors: g.authors })), { t: q.truth, authors: [], truth: true }]).map((o, i) => Object.assign(o, { id: "o" + i }));
+    E.opts[qi] = all; E.unshown = subs.filter(s => !picked.some(g => g.authors.includes(s.u))).map(s => s.u);
+    S.view = { qi, q: q.q, opts: all.map(o => ({ id: o.id, t: o.t })), n: 0 };
+    all.forEach(o => o.authors.forEach(a => B.set(`rooms/${ROOM}/private/${a}/own`, qi + ":" + o.id)));
+  }
+  function scoreBluff() {
+    const qi = S.view.qi, opts = E.opts[qi], counts = {}, fooled = {}; opts.forEach(o => counts[o.id] = 0);
+    active().forEach(u => { const v = inp(u, "v" + qi); const o = opts.find(x => x.id === v); if (!o) return; counts[o.id]++; const chip = Math.min(3, Math.max(1, Number(inp(u, "c" + qi)) || 1));
+      if (o.truth) add(u, 300 * chip, `Found the truth${chip > 1 ? " ×" + chip : ""}!`); else { add(u, -150 * (chip - 1), "Fooled! The truth was elsewhere."); o.authors.forEach(a => { if (a !== u) fooled[a] = (fooled[a] || 0) + 100; }); } });
+    Object.entries(fooled).forEach(([a, p]) => add(a, Math.min(400, p), `Your fake fooled ${p / 100} ${p === 100 ? "person" : "people"}!`));
+    (E.unshown || []).forEach(u => add(u, 50, "Cutting room floor bonus"));
+    S.view.counts = counts; S.view.order = opts.filter(o => !o.truth).sort((a, b) => counts[a.id] - counts[b.id]).map(o => o.id); S.view.truthId = opts.find(o => o.truth).id; S.view.rev = 0;
+  }
+  function scoreMajority() {
+    const n = C.majority.options.length, counts = Array(n).fill(0);
+    active().forEach(u => { const f = inp(u, "mf"); if (f != null && f < n) counts[f]++; });
+    const max = Math.max(...counts), top = counts.map((c, i) => c === max ? i : -1).filter(i => i >= 0);
+    active().forEach(u => { if (inp(u, "mp") == null) return; const chip = Math.min(3, Math.max(1, Number(inp(u, "mc")) || 1)); if (top.includes(Number(inp(u, "mp")))) add(u, 250 * chip, `You read the room${chip > 1 ? " ×" + chip : ""}!`); else add(u, -100 * (chip - 1), "The room disagreed."); });
+    S.view.counts = counts; S.view.top = top;
+  }
+  function buildPairs() {
+    const by = {}; active().forEach(u => { const t = inp(u, "qa"); if (t) (by[E.qp[u]] = by[E.qp[u]] || []).push({ u, t }); });
+    const pairs = []; let hi = 0;
+    Object.entries(by).forEach(([p, arr]) => { arr = G.shuffle(arr); for (let k = 0; k < arr.length; k += 2) { const a = arr[k], b = arr[k + 1] || { u: "house", t: C.quipHouse[hi++ % C.quipHouse.length] }; pairs.push({ p: Number(p), a: a.u, at: a.t, b: b.u, bt: b.t }); } });
+    E.pairs = G.shuffle(pairs).slice(0, 6);
+    E.pairs.forEach((pr, i) => [pr.a, pr.b].forEach(u => { if (u !== "house") B.set(`rooms/${ROOM}/private/${u}/qmine`, i); }));
+  }
+  function startPair(i) { const pr = E.pairs[i]; S.phase = "quip"; S.view = { i, of: E.pairs.length, prompt: C.quipPrompts[pr.p], a: pr.at, b: pr.bt, n: 0 }; setTimer(20); }
+  function scorePair() {
+    const i = S.view.i, pr = E.pairs[i]; let a = 0, b = 0;
+    active().forEach(u => { const v = inp(u, "qv" + i); if (v === "a") a++; if (v === "b") b++; });
+    if (pr.a !== "house") add(pr.a, a * 25 + (a > b ? 200 : a === b ? 100 : 0), a > b ? "Your quip won the face-off!" : "Votes for your quip");
+    if (pr.b !== "house") add(pr.b, b * 25 + (b > a ? 200 : a === b ? 100 : 0), b > a ? "Your quip won the face-off!" : "Votes for your quip");
+    S.phase = "quip-result"; S.view = Object.assign(S.view, { va: a, vb: b }); clearTimer();
+  }
+  function scoreWager() {
+    const W = C.wager, counts = W.options.map(() => 0);
+    active().forEach(u => { if (inp(u, "ha") == null) return; const a = Number(inp(u, "ha")); counts[a] = (counts[a] || 0) + 1; const cur = S.coins[u] ?? G.START, w = Math.max(0, Math.min(cur - G.FLOOR, Math.floor(Number(inp(u, "hw")) || 0)));
+      if (a === W.answer) add(u, w, w ? "The score is yours! Wager doubled." : "Right answer — but you wagered nothing!"); else add(u, -w, w ? "Busted. Wager lost." : "Wrong, but you played it safe."); });
+    S.view = { counts, answer: W.answer };
+  }
+
+  let lastManual = 0;
+  function next(expect) {
+    if (expect === "manual") { if (Date.now() - lastManual < 700) return; lastManual = Date.now(); } else if (expect && expect !== S.phase) return;
+    const ph = S.phase;
+    if (ph === "rapid") scoreRapid();
+    else if (ph === "rapid-reveal") { const v = S.view; if (v.i + 1 < v.of) startRapid(v.set, v.i + 1); else return goStep(S.step + 1); }
+    else if (ph === "bluff-write") { buildOptions(); S.phase = "bluff-vote"; setTimer(30); }
+    else if (ph === "bluff-vote") { scoreBluff(); S.phase = "bluff-reveal"; clearTimer(); }
+    else if (ph === "bluff-reveal") { if (S.view.rev < S.view.order.length) S.view.rev++; else { S.phase = "learn"; S.view = Object.assign({}, C.bluffs[S.view.qi].learn); } }
+    else if (ph === "majority") { scoreMajority(); S.phase = "majority-reveal"; clearTimer(); }
+    else if (ph === "majority-reveal") { const o = C.majority.options[S.view.top[0]]; S.phase = "learn"; S.view = { title: o.t, body: o.learn, tag: "Majority Rules winner" }; }
+    else if (ph === "quip") scorePair();
+    else if (ph === "quip-result") { if (S.view.i + 1 < E.pairs.length) startPair(S.view.i + 1); else return goStep(S.step + 1); }
+    else if (ph === "wager-bonus") { S.phase = "wager"; S.view = { n: 0 }; setTimer(40); }
+    else if (ph === "wager") { scoreWager(); S.phase = "wager-reveal"; clearTimer(); }
+    else if (ph === "podium") S.view.rev = Math.min((S.view.rev || 0) + 1, 4);
+    else return goStep(S.step + 1);
+    flush(); save(); render();
+  }
+  // Restart the current step: clears its answers and awards so it can be replayed (handy in tests and live).
+  function stepFields(s) {
+    if (!s) return [];
+    if (s.t === "bluff") return ["b" + s.q, "v" + s.q, "c" + s.q];
+    if (s.t === "rapid") return C.rapid[s.set].items.map((_, i) => `r_${s.set}_${i}`);
+    if (s.t === "majority") return ["mf", "mp", "mc"];
+    if (s.t === "missions") return s.ids.flatMap(id => ["ms_" + id, "mp_" + id]);
+    if (s.t === "quip") return E.pairs.map((_, i) => "qv" + i);
+    if (s.t === "wager") return ["ha", "hw"];
+    return [];
+  }
+  async function restartStep() {
+    const s = C.script[S.step], fields = stepFields(s), upd = {};
+    active().forEach(u => fields.forEach(f => { upd[`${u}/${f}`] = null; }));
+    if (Object.keys(upd).length) await B.update(rp(ROOM, "inputs"), upd);
+    if (s.t === "missions") Object.keys(E.awarded).forEach(k => { if (s.ids.some(id => k.endsWith("|" + id))) delete E.awarded[k]; });
+    if (s.t === "bluff") { delete E.truthHit[s.q]; delete E.struck[s.q]; }
+    goStep(S.step);
+  }
+  function fx(type, id, lines) { S.fx = { type, id: id || "", lines: lines || null, at: B.now() }; save(); }
+  const togglePause = () => { if (S.paused) { S.endsAt = B.now() + S.paused; S.paused = 0; } else if (S.endsAt) { S.paused = G.remain(S); S.endsAt = 0; } save(); render(); };
+  const extend = () => { if (S.paused) S.paused += 30000; else if (S.endsAt) { S.endsAt += 30000; S.dur += 30000; } save(); render(); };
+  setInterval(() => { if (S.endsAt && !S.paused && B.now() >= S.endsAt && ["rapid", "bluff-write", "bluff-vote", "majority", "missions", "quip", "wager"].includes(S.phase)) next(S.phase); const t = document.getElementById("htimer"); if (t) t.innerHTML = G.timerHTML(S); }, 500);
+
+  /* ---------- bot players (test rooms only), using the real multiplayer path ---------- */
+  const bots = [];
+  const BOTNAMES = ["Bot Alto", "Bot Basso", "Bot Cello", "Bot Duet", "Bot Etude", "Bot Fugue", "Bot Gigue", "Bot Hymn", "Bot Interlude", "Bot Jig", "Bot Kanon", "Bot Lied", "Bot March", "Bot Nocturne", "Bot Opera", "Bot Polka", "Bot Rondo", "Bot Suite", "Bot Tango", "Bot Waltz"];
+  async function addBot() {
+    const i = bots.length, cl = B.client("b" + i), uid = await cl.init();
+    const claims = (await cl.get(rp(ROOM, "claims"))) || {};
+    const name = BOTNAMES.find(n => !(claims.names || {})[G.key(n)]) || ("Bot " + i), emoji = C.emoji.slice().reverse().find(e => !(claims.emoji || {})[G.ekey(e)]);
+    if (!(await cl.claim(rp(ROOM, `claims/names/${G.key(name)}`), uid)) || !emoji || !(await cl.claim(rp(ROOM, `claims/emoji/${G.ekey(emoji)}`), uid))) { cl.dispose(); return; }
+    await cl.set(rp(ROOM, `players/${uid}`), { name, emoji, joined: cl.now(), bot: true });
+    const bot = { cl, uid, name, mine: {}, last: "", timers: [] }; bots.push(bot);
+    cl.on(`rooms/${ROOM}/private/${uid}`, v => { bot.mine = v || {}; });
+    cl.on(rp(ROOM, "state"), st => botAct(bot, st));
+    render();
+  }
+  function botAct(bot, st) {
+    if (!st) return; const v = st.view || {}, k = st.phase + ":" + st.step + ":" + (v.i ?? "") + ":" + (v.qi ?? ""); if (k === bot.last) return; bot.last = k;
+    const w = (f, val, ms) => bot.timers.push(setTimeout(() => bot.cl.set(rp(ROOM, `inputs/${bot.uid}/${f}`), val), ms ?? G.rnd(800, 6000)));
+    if (st.phase === "lobby") w("qa", G.shuffle(["A piano that unionised", "The Fortissimo Express", "Turn it off and on again", "Lou's Little Black Notebook", "Delete all Mondays"])[0]);
+    if (st.phase === "rapid") { const it = C.rapid[v.set].items[v.i]; w(`r_${v.set}_${v.i}`, Math.random() < .75 ? it.a : G.rnd(0, it.options.length - 1)); }
+    if (st.phase === "bluff-write") w("b" + v.qi, G.shuffle(["It sings the cancellation", "Faxes the teacher", "Sends a postcard to the cat", "Orders pizza for the family", "Plays a sad trombone"])[0] + " " + G.rnd(1, 99));
+    if (st.phase === "bluff-vote") { const own = String(bot.mine.own || "").split(":")[1], opts = (v.opts || []).filter(o => o.id !== own); if (opts.length) { const ms = G.rnd(800, 5000); w("c" + v.qi, G.rnd(1, 3), ms - 100); w("v" + v.qi, G.shuffle(opts)[0].id, ms); } }
+    if (st.phase === "majority") { const ms = G.rnd(800, 5000); w("mf", G.rnd(0, 5), ms - 200); w("mc", 1, ms - 100); w("mp", G.rnd(0, 5), ms); }
+    if (st.phase === "missions") (v.ids || []).forEach(id => { const ms = G.rnd(12000, 45000); w("mp_" + id, 1, G.rnd(1000, 4000)); w("ms_" + id, ["done", ms, G.rnd(0, 2), G.rnd(0, 1), G.rnd(0, 2), G.rnd(0, 1)].join("|"), ms); });
+    if (st.phase === "quip" && bot.mine.qmine !== v.i) w("qv" + v.i, Math.random() < .5 ? "a" : "b");
+    if (st.phase === "wager") { const ms = G.rnd(800, 6000), c = st.coins?.[bot.uid] ?? G.START; w("hw", Math.floor(G.rnd(0, Math.max(0, c - G.FLOOR)) / 50) * 50, ms - 100); w("ha", Math.random() < .7 ? C.wager.answer : G.rnd(0, 3), ms); }
+  }
+  async function removeBots() {
+    for (const b of bots.splice(0)) { b.timers.forEach(clearTimeout); const p = players[b.uid]; if (p) { await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); } await B.remove(rp(ROOM, `players/${b.uid}`)); delete S.coins[b.uid]; b.cl.dispose(); }
+    // also clear any leftover bots from an earlier session of this host tab
+    for (const [u, p] of Object.entries(players)) if (p.bot) { await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); await B.remove(rp(ROOM, `players/${u}`)); delete S.coins[u]; }
+    save(); render();
+  }
+
+  /* ---------- host screen ---------- */
+  const base = location.origin + location.pathname;
+  const joinURL = `${base}?room=${ROOM}${LOCALQ}`, stageURL = `${base}?room=${ROOM}${LOCALQ}#stage`;
+  let seat = 0; try { seat = Number(sessionStorage.getItem("gto-seat") || 0); } catch (e) {}
+  function openSeat(w, h, extra = "") { seat++; try { sessionStorage.setItem("gto-seat", seat); } catch (e) {} window.open(`${base}?room=${ROOM}${LOCALQ}&seat=${seat}${extra}`, "gto-seat-" + seat, `width=${w},height=${h}`); }
+  function nextLabel() {
+    const v = S.view;
+    return ({ lobby: "Start the game ▶", cine: "Continue ▶", map: "Continue ▶", rapid: "Reveal answer ▶", "rapid-reveal": (v.i + 1 < v.of ? "Next card ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End missions ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: "Reveal next place ▶" })[S.phase] || "Next ▶";
+  }
+  function render() {
+    if (!ready) return;
+    const st = C.script[S.step] || {}, ph = S.phase, qi = S.view.qi;
+    const subs = ph === "bluff-write" ? active().map(u => ({ u, t: inp(u, "b" + qi) })).filter(x => x.t) : [];
+    const struck = E.struck[qi] || {};
+    const label = s => ({ lobby: "Lobby", cine: "Cinematic: " + s.id, map: "Map → " + s.to, rapid: "Rapid round", bluff: "Bluff " + ((s.q || 0) + 1), majority: "Majority Rules", missions: "Missions: " + (s.ids || []).map(id => G.mission(id).title).join(", "), quip: "Quip face-offs", wager: "The Last Score", podium: "Podium" })[s.t] + (s.opt ? " (optional)" : "");
+    app.innerHTML = `<div class="ctl grid">
+      <div class="row" style="justify-content:space-between"><h1 class="logo" style="font-size:32px">Host controls</h1><div class="row"><span class="pill ${TEST ? "testbadge" : ""}">${TEST ? "TEST ROOM" : "LIVE ROOM"}</span><span class="pill">Room <b class="disp" style="font-size:20px">${E_(ROOM)}</b></span><span class="pill"><i class="dot ${connected ? "on" : ""}"></i>${connected ? "Connected" : "Reconnecting…"}</span></div></div>
+      <div class="card grid" style="gap:10px">
+        <b>Invite players</b><div class="joinlink"><code>${E_(joinURL)}</code><button class="btn teal" id="cpy">Copy link</button></div>
+        <div class="dim" style="font-size:14px">Paste it in Zoom or Slack chat. Players open it on their own computer, pick an alias and play. Room code: <b>${E_(ROOM)}</b>.</div>
+        <div class="row"><a class="btn" href="${E_(stageURL)}" target="_blank" rel="noopener">Open Stage (optional) ↗</a><span class="dim" style="font-size:13px">Players see everything on their own screens; sharing the Stage is optional. Never share this tab.</span></div>
+      </div>
+      <div class="card grid" style="gap:12px">
+        <div class="row" style="justify-content:space-between"><b>Step ${S.step + 1} of ${C.script.length}: ${E_(label(st))} · <span class="dim">${E_(ph)}</span></b><span class="pill">${active().length} players</span></div>
+        <div id="htimer">${G.timerHTML(S)}</div>
+        <button class="btn go bigbtn" id="next">${nextLabel()}</button>
+        <div class="row"><button class="btn" id="pause">${S.paused ? "Resume" : "Pause"}</button><button class="btn" id="ext">+30 s</button><button class="btn" id="restart">↻ Restart this step</button><button class="btn ghost" id="skip">Skip step ⏭</button></div>
+        <label class="row" style="gap:8px"><span class="dim">Jump to</span><select id="jump" class="sel">${C.script.map((s, i) => `<option value="${i}" ${i === S.step ? "selected" : ""}>${i + 1}. ${E_(label(s))}</option>`).join("")}</select><button class="btn" id="go">Go</button></label>
+      </div>
+      ${ph === "bluff-write" ? `<div class="card"><b>Moderation</b> <span class="dim">— strike anything inappropriate before voting. Strikes are silent.</span><table>${subs.map(s => `<tr><td>${E_(players[s.u]?.emoji)}</td><td style="${struck[s.u] ? "text-decoration:line-through;opacity:.5" : ""}">${E_(s.t)}</td><td style="text-align:right"><button class="btn sm" data-strike="${E_(s.u)}">${struck[s.u] ? "Restore" : "Strike"}</button></td></tr>`).join("") || '<tr><td class="dim">Waiting for fakes…</td></tr>'}</table></div>` : ""}
+      ${ph === "lobby" ? `<div class="card"><b>Quip answers:</b> ${active().filter(u => inp(u, "qa")).length} / ${active().length}<table>${active().filter(u => inp(u, "qa")).map(u => `<tr><td>${E_(players[u].emoji)}</td><td>${E_(inp(u, "qa"))}</td><td style="text-align:right"><button class="btn sm" data-qstrike="${E_(u)}">Remove</button></td></tr>`).join("")}</table></div>` : ""}
+      <details class="card" ${TEST ? "open" : ""}><summary><b>🧪 Testing tools</b> <span class="dim">— only you can see these</span></summary><div class="grid" style="gap:12px;margin-top:12px">
+        <div class="row"><button class="btn teal" id="newtest">Launch test game</button><button class="btn" id="newlive">New live game</button><span class="dim" style="font-size:13px">Test rooms are separate rooms: nothing in them touches a live game.</span></div>
+        <div class="row"><b>Preview player experience:</b><button class="btn" data-seat="1280x800">Laptop 1280×800</button><button class="btn" data-seat="1440x900">1440×900</button><button class="btn" data-seat="1920x1080">Desktop 1920×1080</button><button class="btn" data-seat="420x860">Phone</button></div>
+        <div class="dim" style="font-size:13px">Each window joins this room as its own real player through the live multiplayer connection.</div>
+        <div class="row"><b>Practice a mission directly:</b>${C.missions.map(m => `<button class="btn sm" data-practice="${E_(m.id)}">${E_(m.title)}</button>`).join("")}</div>
+        <div class="row"><b>Bot players:</b><button class="btn" data-bots="1" ${TEST ? "" : "disabled"}>+1</button><button class="btn" data-bots="5" ${TEST ? "" : "disabled"}>+5</button><button class="btn" data-bots="10" ${TEST ? "" : "disabled"}>+10</button><button class="btn ghost" id="rmbots">Remove bots</button><span class="dim" style="font-size:13px">${TEST ? `${bots.length} running · they answer, vote, wager and finish missions on their own` : "Bots only run in test rooms"}</span></div>
+        <div class="row"><b>Preview cinematics:</b>${Object.keys(C.cine).map(k => `<button class="btn sm" data-fx="title:${k}">Title: ${E_(k)}</button>`).join("")}<button class="btn sm" data-fx="passed:">Mission passed</button><button class="btn sm" data-fx="wanted:">5-star wanted</button><button class="btn sm" data-fx="radio:">Payam FM</button></div>
+        <div class="row"><b>Preview calls:</b>${Object.keys(C.cast).map(k => `<button class="btn sm" data-fx="call:${k}">${E_(G.who(k).emoji)} ${E_(G.who(k).name.split(" ")[0])}</button>`).join("")}</div>
+      </div></details>
+      <div class="card"><b>Players</b><table>${rankList().map((r, i) => `<tr><td>${i + 1}</td><td>${E_(r.emoji)} ${E_(r.name)}${players[r.u].bot ? ' <span class="dim">(bot)</span>' : ""}</td><td style="text-align:right">${G.coins(r.c)}</td><td style="text-align:right"><button class="btn ghost sm" data-kick="${E_(r.u)}">Remove</button></td></tr>`).join("") || '<tr><td class="dim">Nobody yet.</td></tr>'}</table></div>
+      <div class="row" style="justify-content:space-between"><span class="footnote">${E_(C.edition)} · Closing this tab pauses the game; reopen the host link in this browser to resume.</span><button class="btn ghost sm" id="end">End game &amp; close room</button></div></div>`;
+    const $ = id => document.getElementById(id);
+    $("next").onclick = () => next("manual"); $("pause").onclick = togglePause; $("ext").onclick = extend; $("skip").onclick = () => goStep(S.step + 1); $("restart").onclick = restartStep;
+    $("go").onclick = () => goStep(Number($("jump").value));
+    $("cpy").onclick = () => navigator.clipboard.writeText(joinURL).then(() => G.toast("Player link copied"), () => G.toast(E_(joinURL), 6000));
+    $("newtest").onclick = async () => { const c = await newRoom(me, true); location.href = `?room=${c}${LOCALQ}#host`; };
+    $("newlive").onclick = async () => { if (!confirmBox("Start a brand-new live room? Players will need the new link.")) return; const c = await newRoom(me, false); location.href = `?room=${c}${LOCALQ}#host`; };
+    $("rmbots").onclick = removeBots;
+    $("end").onclick = async () => { if (!confirmBox("End this game and close the room?")) return; await B.update(rp(ROOM, "meta"), { ended: true }); try { localStorage.removeItem("gto-host-room"); } catch (e) {} location.href = `?${LOCALQ.slice(1)}#host`; };
+    app.querySelectorAll("[data-seat]").forEach(b => b.onclick = () => { const [w, h] = b.dataset.seat.split("x").map(Number); openSeat(w, h); });
+    app.querySelectorAll("[data-practice]").forEach(b => b.onclick = () => openSeat(1440, 900, "&practice=" + b.dataset.practice));
+    app.querySelectorAll("[data-bots]").forEach(b => b.onclick = async () => { b.disabled = true; for (let i = 0; i < Number(b.dataset.bots); i++) await addBot(); b.disabled = false; });
+    app.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { const [t, id] = b.dataset.fx.split(":"); fx(t, id, t === "call" ? [G.who(id).role] : t === "radio" ? [C.radio[G.rnd(0, C.radio.length - 1)]] : null); });
+    app.querySelectorAll("[data-strike]").forEach(b => b.onclick = () => { const u = b.dataset.strike; E.struck[qi] = E.struck[qi] || {}; E.struck[qi][u] = !E.struck[qi][u]; save(); render(); });
+    app.querySelectorAll("[data-qstrike]").forEach(b => b.onclick = () => B.set(rp(ROOM, `inputs/${b.dataset.qstrike}/qa`), null));
+    app.querySelectorAll("[data-kick]").forEach(b => b.onclick = async () => { const u = b.dataset.kick, p = players[u]; if (!p) return; await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); await B.remove(rp(ROOM, `players/${u}`)); delete S.coins[u]; save(); });
+  }
+  // In-page confirmation (browser confirm() is blocked in some embeds): click once to arm, again to confirm.
+  let armed = 0; function confirmBox(msg) { if (Date.now() - armed < 4000) { armed = 0; return true; } armed = Date.now(); G.toast(G.esc(msg) + " Click again to confirm.", 4000); return false; }
+  ready = true; save(); render();
+};
+})();
