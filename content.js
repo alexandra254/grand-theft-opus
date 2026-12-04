@@ -22,15 +22,15 @@ window.GTO_CONTENT = {
 
   // Natural sizes of the high-resolution captures (lossless PNG, about 2x the old 800x500 captures).
   dims: {
-    "shots/hd/booked.png": [1600, 499], "shots/hd/credit-details.png": [1600, 499], "shots/hd/credits-all.png": [1600, 800],
-    "shots/hd/nav-calendar.png": [362, 420], "shots/hd/profile.png": [1600, 1248], "shots/hd/quote.png": [1600, 998],
-    "shots/hd/search.png": [1600, 624], "shots/hd/week-after.png": [1600, 1248]
+    "shots/hd/booked2.png": [1600, 560], "shots/hd/credits-active2.png": [1600, 560], "shots/hd/credit-details.png": [1600, 499], "shots/hd/credits-all.png": [1600, 800],
+    "shots/hd/nav-calendar.png": [362, 420], "shots/hd/profile.png": [1600, 1248], "shots/hd/book-use.png": [1600, 1250], "shots/hd/book2.png": [1600, 1250], "shots/hd/quote2.png": [1600, 1250], "shots/hd/week2.png": [1600, 1250],
+    "shots/hd/search.png": [1600, 624], "shots/hd/credits-all2.png": [1600, 800]
   },
 
   /* ---------------- running order ----------------
      Story (all in the Hogwarts test school): Cora Chord has a weekly Wednesday 3:40 piano lesson with Bea Natural.
      Earlier today a colleague cancelled Cora's Dec 16 and Dec 23 lessons for a family trip and used the Dec 16 token
-     to book a makeup on Tuesday Dec 15. Now the family emails about Wednesday Dec 9. */
+     to book a makeup on Tuesday Dec 15. Now the family emails about Wednesday Dec 9; later they ask to move Dec 23 to Tuesday Dec 22. */
   script: [
     { t: "lobby" },
     { t: "chapter", n: 1, title: "Welcome to Opus1", goal: "Find your way around the screen: the menus, the calendar and the search box.", area: "calendar" },
@@ -122,18 +122,18 @@ window.GTO_CONTENT = {
         marks: [{ x: 860, y: 154, n: 1, t: "From: … Dec 9, 2026" }, { x: 970, y: 94, n: 2, t: "valid until Dec 3, 2027" }, { x: 1256, y: 186, n: 3, t: "Close" }] }
     ] },
     booking: { title: "Booking a makeup with a token", slides: [
-      { img: "shots/hd/profile.png", title: "Start from the token", tag: "Tested in Hogwarts",
-        text: "Press Use on the token you're spending. That's how Opus1 knows the lesson is a makeup paid by that token.",
-        marks: [{ x: 1525, y: 1100, n: 1, t: "Use" }] },
-      { img: "shots/hd/book.png", title: "Book Appointment opens with the makeup service", tag: "Tested in Hogwarts",
-        text: "The makeup service and the student are already filled in. You choose the teacher, location, date and time. Leave Recurring off: a makeup is one visit.",
-        marks: [{ x: 606, y: 266, n: 1, t: "Service: Piano Private Makeup Lesson (Intermediate)" }, { x: 1296, y: 344, n: 2, t: "Staff" }, { x: 1300, y: 553, n: 3, t: "Client" }, { x: 166, y: 628, n: 4, t: "Recurring: off" }, { x: 1432, y: 706, n: 5, t: "Book Appointment" }] },
-      { img: "shots/hd/quote.png", title: "The quote proves the token pays", tag: "Tested in Hogwarts",
-        text: "Plan: Single Visit (Credit Only). Service credit(s) applied: −1 credit(s). Then Enroll and Pay Now completes the booking (nothing to pay).",
+      { img: "shots/hd/credits-all.png", title: "Start from the token", tag: "Tested in Hogwarts",
+        text: "Press Use on the token you're spending, here on the full list (the profile card has the same button). That's how Opus1 knows the lesson is a makeup paid by that token.",
+        marks: [{ x: 1506, y: 377, n: 1, t: "Use, on the Dec 23 token" }] },
+      { img: "shots/hd/book2.png", title: "Book Appointment opens with the makeup service", tag: "Tested in Hogwarts",
+        text: "The makeup service and the student are filled in from the token. You choose the teacher, location, date and time. Leave Recurring off: a makeup is one visit.",
+        marks: [{ x: 606, y: 266, n: 1, t: "Service: Piano Private Makeup Lesson (Intermediate)" }, { x: 1296, y: 344, n: 2, t: "Staff" }, { x: 1296, y: 540, n: 3, t: "Client" }, { x: 166, y: 628, n: 4, t: "Recurring: off" }, { x: 1432, y: 706, n: 5, t: "Book Appointment" }] },
+      { img: "shots/hd/quote2.png", title: "The quote proves the token pays", tag: "Tested in Hogwarts",
+        text: "Plan: Single Visit (Credit Only). Service credit(s) applied: −1 credit(s). Enroll and Pay Now then completes the booking; there's nothing to pay.",
         marks: [{ x: 876, y: 179, n: 1, t: "Single Visit (Credit Only)" }, { x: 850, y: 812, n: 2, t: "−1 credit(s): the token covers it" }, { x: 1235, y: 982, n: 3, t: "Enroll and Pay Now" }] },
-      { img: "shots/hd/week-after.png", title: "On the calendar", tag: "Tested in Hogwarts",
-        text: "The makeup shows as its own lesson (Piano Private Makeup Lesson) on the new day. The lesson it replaces is still marked (canceled).",
-        marks: [{ x: 702, y: 1000, n: 1, t: "Tue 12/15: the makeup" }, { x: 937, y: 892, n: 2, t: "Wed 12/16: (canceled)" }] }
+      { img: "shots/hd/week2.png", title: "Check the calendar, then the list", tag: "Tested in Hogwarts",
+        text: "The makeup shows as its own lesson (Piano Private Makeup Lesson) on the new day; the lesson it replaces stays (canceled). On the token list, the token you used now says (used).",
+        marks: [{ x: 702, y: 1000, n: 1, t: "Tue 12/22: the makeup" }, { x: 937, y: 892, n: 2, t: "Wed 12/23: (canceled)" }] }
     ] }
   },
 
@@ -193,7 +193,9 @@ window.GTO_CONTENT = {
           "“Fine, as long as her parent agrees.”",
           "“Keep a note and we'll sort it at month-end.”"], a: 0,
         why: "Makeups are booked by staff in Opus1, from the token. That uses the token, puts the lesson on Bea's calendar, and stops the slot being double-booked.",
-        reply: "“Thanks Bea! I've booked Cora's makeup in Opus1 for Tuesday at 4:40. You'll see it on your calendar now.”" }
+        reply: "“Thanks Bea! I've booked Cora's makeup in Opus1 for Tuesday at 4:40. You'll see it on your calendar now.”" },
+      { kind: "check", img: "shots/hd/credits-active2.png", prompt: "After the booking, Cora's list with Show only active credits on looks like this. How many makeup lessons does she have left?", options: ["1", "2", "3", "0"], a: 0,
+        why: "Active only hides used tokens. Dec 16 and Dec 23 are used; the Dec 9 token is the one left." }
     ] }
   },
 
@@ -285,32 +287,39 @@ window.GTO_CONTENT = {
         { img: "shots/hd/credits-all.png", spot: true, prompt: "Spot it: which token came from today's cancellation? Tap its From line.", target: [256, 670, 880, 712], hint: "From: … Dec 9, 2026.", tip: "Exactly one token says From … Dec 9, 2026: issued, and no duplicate.",
           wrong: [{ box: [256, 323, 885, 365], fb: "That one came from Dec 23 (this morning). Look for Dec 9.", lvl: 0 }, { box: [256, 512, 885, 554], fb: "That's the Dec 16 token, already used for a makeup.", lvl: 0 }] }
       ] },
-    { id: "cashin", area: "calendar", title: "Cash In", base: 400,
-      brief: "Replay this morning's booking: the family wanted Cora to have Dec 16's lesson on Tuesday Dec 15 at 4:40 with Bea. Your colleague pressed Use on the Dec 16 token. Finish the booking.",
+    { id: "cashin", area: "calendar", title: "Cash In", base: 450,
+      brief: "Cora's parent asks to move the cancelled Dec 23 lesson to Tuesday Dec 22 at 4:40 with Bea. Book it from the Dec 23 token.",
       steps: [
-        { img: "shots/hd/book.png", spot: true, prompt: "Book Appointment opened from the token. Spot it: is this the makeup service? Tap the service.", target: [131, 243, 1081, 288], hint: "Service, top left.",
-          tip: "Piano Private Makeup Lesson (Intermediate): the makeup version of Cora's lesson, filled in from the token.",
-          wrong: [{ box: [131, 611, 201, 644], fb: "Recurring would book a weekly series. A makeup is one visit, so leave it off.", lvl: 1 }] },
-        { img: "shots/hd/book.png", prompt: "Teacher, date and time are set. Continue the booking.", target: [1308, 684, 1556, 727], hint: "The button on the right.",
+        { img: "shots/hd/credits-all.png", prompt: "You're on Cora's full token list. Start the booking from the Dec 23 token.", target: [1482, 361, 1531, 393], hint: "The Dec 23 token is the top row. One of its four buttons.",
+          wrong: [{ box: [1482, 708, 1531, 739], neutral: true, fb: "That's the Dec 9 token. It would work too (any active token pays for a makeup), but the family asked about Dec 23." },
+                  { box: [1399, 361, 1469, 393], fb: "Details only shows the token. Use starts the booking.", lvl: 0 }, { box: [1313, 361, 1386, 393], fb: "Update changes the token itself, like its expiry.", lvl: 1 },
+                  { box: [1233, 361, 1301, 393], fb: "Delete removes the token the family wants to use.", lvl: 2 }] },
+        { img: "shots/hd/book-use.png", spot: true, prompt: "Book Appointment opened from the token. Spot it: is this the makeup service? Tap the service.", target: [131, 243, 1081, 288], hint: "Service, top left.",
+          tip: "Piano Private Makeup Lesson (Intermediate), filled in from the token. Next, the teacher, place and time.",
+          wrong: [{ box: [131, 641, 201, 674], fb: "Recurring would book a weekly series. A makeup is one visit, so leave it off.", lvl: 1 }] },
+        { img: "shots/hd/book-use.png", prompt: "Choose the teacher. (We'll fill in Bea, Hogwarts, Tue Dec 22 and 4:40 PM for you.)", target: [1106, 243, 1568, 287], hint: "The Staff field, top right.",
+          wrong: [{ box: [1308, 714, 1556, 757], fb: "Teacher, location, date and time come first: Opus1 needs them before it can book.", lvl: 0 }] },
+        { img: "shots/hd/book2.png", prompt: "Everything's set. Continue the booking.", target: [1308, 684, 1556, 727], hint: "The button on the right.",
           wrong: [{ box: [699, 684, 1057, 727], fb: "The waitlist is for when there's no free slot.", lvl: 1 }, { box: [1057, 684, 1308, 727], fb: "Hold reserves the slot without booking it.", lvl: 1 }, { box: [131, 611, 201, 644], fb: "Recurring would book a weekly series. A makeup is one visit.", lvl: 2 }] },
-        { img: "shots/hd/quote.png", spot: true, prompt: "Spot it: which line proves the token pays for this lesson?", target: [367, 787, 1333, 837], hint: "Inside the Quote box.",
+        { img: "shots/hd/quote2.png", spot: true, prompt: "Spot it: which line proves the token pays for this lesson?", target: [367, 787, 1333, 837], hint: "Inside the Quote box.",
           tip: "Service credit(s) applied: −1 credit(s). The token covers it.",
           wrong: [{ box: [1288, 258, 1390, 300], fb: "No card needed: the token pays for this visit.", lvl: 1 }, { box: [367, 707, 1333, 757], fb: "That's the visit being booked. The next line shows what pays for it.", lvl: 0 }] },
-        { img: "shots/hd/quote.png", prompt: "Complete the booking.", target: [1102, 958, 1368, 997], hint: "Bottom right.",
-          wrong: [{ box: [552, 958, 789, 997], fb: "Send as Proposal emails the family an offer instead of booking it.", lvl: 1 }, { box: [309, 958, 430, 997], fb: "Back returns to the booking form.", lvl: 0 },
-                  { box: [809, 958, 1082, 997], neutral: true, fb: "Enroll and Pay Later wasn't tested for makeups. Enroll and Pay Now is the tested way: there's nothing to pay." },
+        { img: "shots/hd/quote2.png", prompt: "Complete the booking.", target: [1102, 961, 1368, 1004], hint: "Bottom right.",
+          wrong: [{ box: [552, 961, 789, 1004], fb: "Send as Proposal sends the family an offer instead of booking it.", lvl: 1 }, { box: [309, 961, 430, 1004], fb: "Back returns to the booking form.", lvl: 0 },
+                  { box: [809, 961, 1082, 1004], neutral: true, fb: "Enroll and Pay Later wasn't tested for makeups. Enroll and Pay Now is the tested way: there's nothing to pay." },
                   { box: [309, 326, 380, 359], neutral: true, fb: "Notification settings: Payam's standard is still being decided." }] },
-        { img: "shots/hd/booked.png", spot: true, prompt: "Spot it: tap the line that confirms the booking.", target: [560, 105, 1140, 160], hint: "The heading.", tip: "Appointment has been booked. The invoice is closed: nothing was charged." },
-        { img: "shots/hd/week-after.png", spot: true, prompt: "Week View. Spot it: tap Cora's makeup.", target: [613, 956, 791, 1046], hint: "Tuesday 12/15.", tip: "Piano Private Makeup Lesson on Tuesday. Wednesday's lesson stays (canceled).",
-          wrong: [{ box: [893, 847, 982, 937], fb: "That's Wednesday's cancelled lesson. The makeup is on Tuesday.", lvl: 0 }] }
+        { img: "shots/hd/booked2.png", spot: true, prompt: "Spot it: tap the line that confirms the booking.", target: [560, 105, 1140, 160], hint: "The heading.", tip: "Appointment has been booked. The invoice is closed: nothing was charged." },
+        { img: "shots/hd/week2.png", spot: true, prompt: "Week View. Spot it: tap Cora's makeup.", target: [613, 956, 791, 1046], hint: "Tuesday 12/22.", tip: "Piano Private Makeup Lesson on Tuesday. Wednesday's lesson stays (canceled).",
+          wrong: [{ box: [893, 847, 982, 937], fb: "That's Wednesday's cancelled lesson. The makeup is on Tuesday.", lvl: 0 }, { box: [804, 956, 982, 1046], fb: "That's Minnie Major's regular Wednesday lesson.", lvl: 0 }] },
+        { img: "shots/hd/credits-all2.png", spot: true, prompt: "Back on the token list. Spot it: which token did you just use?", target: [256, 323, 885, 365], hint: "Its From line names Dec 23.", tip: "The Dec 23 token now says (used) and 0 visit. Cora has one makeup lesson left: the Dec 9 token.",
+          wrong: [{ box: [256, 481, 885, 523], fb: "That's the Dec 16 token, used earlier for the Dec 15 makeup.", lvl: 0 }, { box: [256, 639, 880, 681], fb: "The Dec 9 token is still active (1 visit).", lvl: 0 }] }
       ] }
   ],
 
   // Still needed (next Hogwarts session). Shown to the host in the testing panel.
   missing: [
-    "Practise pressing Use: a profile showing the token being spent, then its booking screens",
     "An expired token: Opus1 won't accept a past expiry date, so it needs a token that runs out before the meeting, recaptured afterwards",
-    "Old 800×500 captures are kept only for the side missions that aren't in the opening chapters"
+    "Other chapters (reporting, dashboard) still use the old 800×500 captures; they aren't in the opening chapters"
   ],
 
   names: ["Agent Allegro", "Captain Coda", "Doctor Dolce", "Fermata Phantom", "Legato Legend", "Maestro Mischief", "Presto Bandit", "Rubato Rogue", "Sforzando Shadow", "Staccato Sneak", "Tempo Tycoon", "The Arpeggiator", "Trill Seeker", "Vivace Viper", "Treble Maker", "Bass Clef Boss", "Key Change Kid", "The Downbeat", "Cadenza Crook", "Sharp Operator", "Natural Talent", "Chord Breaker", "Grand Staff General", "Whole Note Wizard"],
