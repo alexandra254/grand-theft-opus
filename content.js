@@ -64,34 +64,29 @@ window.GTO_CONTENT = {
   /* ---------------- teaching (host advances; numbers on the screen match the list) ---------------- */
   teach: {
     shell: { title: "The Opus1 screen", slides: [
-      { img: "shots/hd/cal-day.png", title: "Six menu icons down the left", tag: "Tested in Hogwarts",
-        text: "Every Opus1 screen has the same frame. The dark strip on the left has six icons. Hover over one and its pages appear.",
-        marks: [{ x: 122, y: 131, n: 1, t: "Calendar" }, { x: 122, y: 218, n: 2, t: "Clients" }, { x: 122, y: 306, n: 3, t: "Staff" }, { x: 122, y: 393, n: 4, t: "Settings (set up centrally)" }, { x: 122, y: 481, n: 5, t: "Stats" }, { x: 122, y: 568, n: 6, t: "Reporting" }] },
+      { img: "shots/hd/cal-day.png", title: "Menus on the left, the day across the top", tag: "Tested in Hogwarts",
+        text: "Every Opus1 screen has the same frame. Six icons run down the left: Calendar, Clients, Staff, Settings, Stats and Reporting. Hover one and its pages appear. Across the top of the calendar is the day you're looking at.",
+        marks: [{ x: 84, y: 112, n: 1, t: "Calendar: the top icon" }, { x: 84, y: 350, n: 2, t: "Clients, Staff, Settings, Stats, Reporting" }, { x: 183, y: 124, n: 3, t: "Previous and next day" }, { x: 344, y: 124, n: 4, t: "Today: jumps back to today" }, { x: 960, y: 151, n: 5, t: "The date you're viewing" }, { x: 1355, y: 122, n: 6, t: "Month, Week, Day" }] },
       { img: "shots/hd/nav-calendar.png", title: "Hover Calendar: the calendar pages", tag: "Tested in Hogwarts",
         text: "Day View - By Staff gives one column per teacher: where directors spend most of their time. By Room groups by room, By Service by lesson type. Week View and Month View show more days.",
         marks: [{ x: 98, y: 131, n: 1, t: "The Calendar icon" }, { x: 335, y: 172, n: 2, t: "Day View - By Staff" }, { x: 335, y: 284, n: 3, t: "Week View" }] },
       { img: "shots/hd/search.png", title: "Search is on every screen", tag: "Tested in Hogwarts",
         text: "Type a student's name in the search box at the top. Matching clients drop down; click one to open their profile.",
-        marks: [{ x: 1250, y: 42, n: 1, t: "Search box" }, { x: 1250, y: 165, n: 2, t: "Matching client: click to open the profile" }] },
-      { img: "shots/hd/cal-day.png", title: "Moving around the calendar", tag: "Tested in Hogwarts",
-        text: "The arrows move one day at a time; Today jumps back. The date you're viewing is in the middle. Month, Week and Day switch the view.",
-        marks: [{ x: 210, y: 161, n: 1, t: "Previous and next day" }, { x: 344, y: 161, n: 2, t: "Today" }, { x: 840, y: 153, n: 3, t: "The date you're viewing" }, { x: 1355, y: 161, n: 4, t: "Month, Week, Day" }, { x: 900, y: 315, n: 5, t: "The teacher's column (here, filtered to Bea Natural)" }] }
+        marks: [{ x: 1250, y: 42, n: 1, t: "Search box" }, { x: 1250, y: 165, n: 2, t: "Matching client: click to open the profile" }] }
     ] },
     lesson: { title: "Lessons and the lesson window", slides: [
       { img: "shots/hd/cal-day.png", title: "Open time vs a booked lesson", tag: "Tested in Hogwarts",
         text: "A pale block that starts with (Available) is time the teacher can teach, listing the services they're set up for. A coloured block with a student's name is a booked lesson.",
         marks: [{ x: 700, y: 790, n: 1, t: "(Available) Bea Natural: open time" }, { x: 700, y: 890, n: 2, t: "Booked: Piano Private Lessons (Intermediate), Cora Chord, with Bea Natural" }] },
-      { img: "shots/hd/appt.png", title: "Click a lesson to open its window", tag: "Tested in Hogwarts",
-        text: "The top shows where, when and with whom. The client is near the bottom. Read before you click anything.",
-        marks: [{ x: 1166, y: 244, n: 1, t: "Staff: the teacher" }, { x: 450, y: 607, n: 2, t: "Client: the student" }, { x: 460, y: 636, n: 3, t: "Attended / No Show: ticked after the lesson, not to cancel it" }, { x: 298, y: 368, n: 4, t: "Apply change(s) to future visits: leave off for a one-time change" }] },
-      { img: "shots/hd/appt.png", title: "Four buttons, four different jobs", tag: "Tested in Hogwarts",
-        text: "Only one of these cancels a single lesson. One changes the whole series.",
-        marks: [{ x: 410, y: 728, n: 1, t: "Override Color: only how it looks" }, { x: 680, y: 728, n: 2, t: "Change Recurring Schedule: every future lesson" }, { x: 975, y: 728, n: 3, t: "Appointment Details: information" }, { x: 1228, y: 728, n: 4, t: "Cancel Appointment: this one lesson" }, { x: 1298, y: 780, n: 5, t: "Update: saves edits" }] }
+      { img: "shots/hd/appt.png", title: "Click a lesson: read it, then pick the right button", tag: "Tested in Hogwarts",
+        text: "The top shows where, when and with whom; the student is near the bottom. Along the bottom, only one button cancels a single lesson, and one changes the whole series.",
+        marks: [{ x: 1250, y: 243, n: 1, t: "Staff: the teacher" }, { x: 492, y: 607, n: 2, t: "Client: the student" }, { x: 604, y: 636, n: 3, t: "Attended / No Show: ticked after the lesson, never to cancel" }, { x: 680, y: 772, n: 4, t: "Change Recurring Schedule: every future lesson" }, { x: 1172, y: 772, n: 5, t: "Cancel Appointment: this one lesson" }, { x: 1374, y: 780, n: 6, t: "Update: saves edits" }] }
     ] },
     tokens: { title: "Makeup tokens, and the policy behind them", slides: [
-      { title: "Tuition reserves a weekly time", text: "Monthly tuition pays for the student's regular weekly lesson time. When a family cancels, tuition stays the same: the time was still held for them.", tag: "Payam standard" },
-      { title: "Notice earns a makeup token", text: "With at least 48 hours' notice, a family cancellation earns one makeup token: the right to one makeup lesson, valid for one year. It is never money and never comes off tuition.", tag: "Payam standard" },
-      { title: "Money is a separate conversation", text: "Tuition changes, refunds and balances go to Operations (Anita Break). Directors don't turn tokens into money or discounts, and don't change tuition themselves.", tag: "Payam standard" },
+      { title: "The deal behind makeup tokens", tag: "Payam standard", points: [
+        ["🗓️", "Tuition holds the student's weekly lesson time. When a family cancels, tuition stays the same."],
+        ["🎟️", "At least 48 hours' notice earns one makeup token: one makeup lesson, valid for one year. Never money, never off tuition."],
+        ["☕", "Tuition changes, refunds and balances go to Operations (Anita Break). Directors don't turn tokens into money or change tuition."]] },
       { img: "shots/hd/profile.png", title: "Same token. New home.", tag: "Tested in Hogwarts",
         text: "Opus1 lists makeup tokens under Credits on the student's profile. With families, always say makeup tokens: “credit” sounds like money off the bill.",
         marks: [{ x: 1020, y: 883, n: 1, t: "Credits: this student's makeup tokens" }, { x: 1300, y: 950, n: 2, t: "One token: the makeup service it's for" }, { x: 1385, y: 883, n: 3, t: "See all credits: the full list" }] }
@@ -105,10 +100,7 @@ window.GTO_CONTENT = {
         marks: [{ x: 800, y: 245, n: 1, t: "Client cancellation" }, { x: 800, y: 292, n: 2, t: "Client late cancellation" }, { x: 800, y: 339, n: 3, t: "Staff cancellation" }] },
       { img: "shots/hd/wrong-nocredit.png", title: "If the summary turns red, stop", tag: "Tested in Hogwarts",
         text: "Don't issue credit(s) switched on turns the summary red: No credit will be issued. The family would lose a token they're owed.",
-        marks: [{ x: 848, y: 369, n: 1, t: "Don't issue credit(s): on" }, { x: 600, y: 732, n: 2, t: "No credit will be issued" }] },
-      { img: "shots/hd/cal-after.png", title: "After: shown as (canceled)", tag: "Tested in Hogwarts",
-        text: "The lesson stays on the calendar, greyed and marked (canceled): that's your record. The rest of the weekly series stays booked.",
-        marks: [{ x: 1225, y: 870, n: 1, t: "(canceled) Piano Private Lessons (Intermediate)" }] }
+        marks: [{ x: 848, y: 369, n: 1, t: "Don't issue credit(s): on" }, { x: 600, y: 732, n: 2, t: "No credit will be issued" }] }
     ] },
     list: { title: "Reading the token list", slides: [
       { img: "shots/hd/credits-all.png", title: "See all credits, with history switched on", tag: "Tested in Hogwarts",
@@ -116,10 +108,7 @@ window.GTO_CONTENT = {
         marks: [{ x: 185, y: 194, n: 1, t: "Show only active credits: off shows history" }, { x: 568, y: 346, n: 2, t: "From: the lesson whose cancellation created it" }, { x: 1497, y: 258, n: 3, t: "1 visit: one makeup lesson left" }, { x: 600, y: 448, n: 4, t: "(used): already spent on a makeup" }, { x: 1493, y: 448, n: 5, t: "0 visit: nothing left" }] },
       { img: "shots/hd/credits-all.png", title: "Dates on every token", tag: "Tested in Hogwarts",
         text: "created at is when Opus1 issued it; valid until is when it expires: one year after the day it was created, not the lesson date. Used tokens have no buttons.",
-        marks: [{ x: 580, y: 286, n: 1, t: "created at" }, { x: 828, y: 286, n: 2, t: "valid until" }, { x: 1382, y: 377, n: 3, t: "Delete, Update, Details, Use (active tokens only)" }] },
-      { img: "shots/hd/credit-details.png", title: "Details shows one token on its own", tag: "Tested in Hogwarts",
-        text: "Details opens the same facts in a pop-up. Close it when you're done; it changes nothing.",
-        marks: [{ x: 860, y: 154, n: 1, t: "From: … Dec 9, 2026" }, { x: 970, y: 94, n: 2, t: "valid until Dec 3, 2027" }, { x: 1256, y: 186, n: 3, t: "Close" }] }
+        marks: [{ x: 580, y: 286, n: 1, t: "created at" }, { x: 828, y: 286, n: 2, t: "valid until" }, { x: 1382, y: 377, n: 3, t: "Delete, Update, Details, Use (active tokens only)" }] }
     ] },
     booking: { title: "Booking a makeup with a token", slides: [
       { img: "shots/hd/credits-all.png", title: "Start from the token", tag: "Tested in Hogwarts",
@@ -130,10 +119,7 @@ window.GTO_CONTENT = {
         marks: [{ x: 606, y: 266, n: 1, t: "Service: Piano Private Makeup Lesson (Intermediate)" }, { x: 1296, y: 344, n: 2, t: "Staff" }, { x: 1296, y: 540, n: 3, t: "Client" }, { x: 166, y: 628, n: 4, t: "Recurring: off" }, { x: 1432, y: 706, n: 5, t: "Book Appointment" }] },
       { img: "shots/hd/quote2.png", title: "The quote proves the token pays", tag: "Tested in Hogwarts",
         text: "Plan: Single Visit (Credit Only). Service credit(s) applied: −1 credit(s). Enroll and Pay Now then completes the booking; there's nothing to pay.",
-        marks: [{ x: 876, y: 179, n: 1, t: "Single Visit (Credit Only)" }, { x: 850, y: 812, n: 2, t: "−1 credit(s): the token covers it" }, { x: 1235, y: 982, n: 3, t: "Enroll and Pay Now" }] },
-      { img: "shots/hd/week2.png", title: "Check the calendar, then the list", tag: "Tested in Hogwarts",
-        text: "The makeup shows as its own lesson (Piano Private Makeup Lesson) on the new day; the lesson it replaces stays (canceled). On the token list, the token you used now says (used).",
-        marks: [{ x: 702, y: 1000, n: 1, t: "Tue 12/22: the makeup" }, { x: 937, y: 892, n: 2, t: "Wed 12/23: (canceled)" }] }
+        marks: [{ x: 876, y: 179, n: 1, t: "Single Visit (Credit Only)" }, { x: 850, y: 812, n: 2, t: "−1 credit(s): the token covers it" }, { x: 1235, y: 982, n: 3, t: "Enroll and Pay Now" }] }
     ] }
   },
 
@@ -141,7 +127,7 @@ window.GTO_CONTENT = {
      Each item tests something shown on an earlier slide or mission screen (see needs:). Wrong options are mistakes people really make. */
   quiz: {
     shell: { title: "Check: finding your way", needs: ["shell"], items: [
-      { kind: "check", prompt: "A parent rings about their child's lesson time. What's the quickest way to their profile?", options: ["Type the student's name in the search box at the top", "Hover Calendar › Month View and look for the name", "Hover Clients › Add Client…", "Hover Reporting › Attendance"], a: 0,
+      { kind: "check", prompt: "A parent rings about their child's lesson time. What's the quickest way to open the student's profile?", options: ["Type the student's name in the search box at the top", "Hover Calendar › Month View and look for the name", "Hover Clients › Add Client…", "Hover Reporting › Attendance"], a: 0,
         why: "Search is on every screen and drops matching clients straight away. Add Client… would start a new record." },
       { kind: "check", prompt: "You want to see one day with a column for each teacher. Which page?", options: ["Calendar › Day View - By Staff", "Calendar › Week View", "Calendar › Day View - By Room", "Staff › All Staff"], a: 0,
         why: "Day View - By Staff gives one column per teacher. By Room groups by room; Week View shows seven days." }
@@ -149,8 +135,8 @@ window.GTO_CONTENT = {
     calendar: { title: "Check: the calendar", needs: ["lesson"], items: [
       { kind: "check", prompt: "A pale block reads “(Available) Bea Natural” with two services listed under it. What is it?", options: ["Time Bea can teach, and the services she's set up for", "Two lessons already booked with Bea", "A trial lesson waiting for a student", "Time Bea has asked to keep free"], a: 0,
         why: "(Available) blocks are open time. A booked lesson shows the student's name." },
-      { kind: "check", prompt: "In the lesson window, which button changes every future lesson in the series?", options: ["Change Recurring Schedule", "Update, with Apply change(s) to future visits switched off", "Appointment Details", "Cancel Appointment"], a: 0,
-        why: "Change Recurring Schedule works on the whole series. Cancel Appointment is for one lesson." },
+      { kind: "check", prompt: "In the lesson window, which button changes every future lesson in the series?", options: ["Change Recurring Schedule", "Update", "Attended / No Show", "Cancel Appointment"], a: 0,
+        why: "Change Recurring Schedule works on the whole series. Cancel Appointment is for one lesson, Update saves edits, and Attended / No Show is ticked after a lesson." },
       { kind: "scenario", prompt: "The Chord family emails on Thursday: Cora can't come next Wednesday, but every other week is fine. In that lesson's window, you…", options: ["Use Cancel Appointment on that Wednesday's lesson", "Use Change Recurring Schedule to remove that Wednesday", "Tick No Show next to Cora's name so Bea knows", "Write “not coming” in the Note and press Update"], a: 0,
         why: "Cancel Appointment cancels just that lesson, issues the token and keeps the series. No Show is for a student who didn't turn up, and a note cancels nothing." }
     ] },
@@ -162,9 +148,9 @@ window.GTO_CONTENT = {
       { kind: "scenario", prompt: "Cora's parent: “We're away for two weeks next month. Can her makeup tokens go towards that month's tuition instead?”", options: [
           "Explain that tokens are for makeup lessons and tuition keeps Cora's weekly spot; offer to book her makeups when they're back",
           "“Since you told us early, I'll take two lessons off next month.”",
-          "“I'll pause her lessons for those two weeks so you're not charged.”",
+          "“Tokens only cover lessons, so I'm afraid those two weeks are simply lost.”",
           "“Let me ask Operations if her tokens can come off that month.”"], a: 0,
-        why: "Tokens are only ever makeup lessons, so there's nothing to ask Operations about. Directors don't change tuition themselves: any tuition question goes to Operations.",
+        why: "Tokens are only ever makeup lessons, so there's nothing to ask Operations about. And with notice the weeks aren't lost: each cancelled lesson earns a token. Directors don't change tuition themselves.",
         reply: "“Enjoy the trip! Cora's makeup tokens are for makeup lessons, and her tuition keeps her Wednesday spot while you're away. Tell me which days suit afterwards and I'll book her makeups.”" },
       { kind: "scenario", prompt: "Opus1 shows two Credits for Cora. Her parent asks: “Do we have any credit on our account?” You reply:", options: [
           "“Cora has two makeup tokens: two makeup lessons. Your tuition account is separate; happy to check it too.”",
@@ -175,16 +161,14 @@ window.GTO_CONTENT = {
         reply: "“Cora has two makeup tokens, so two makeup lessons. Would you like me to book one?”" }
     ] },
     list: { title: "Check: reading the token list", needs: ["list"], items: [
-      { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "This is Cora's full list after today. How many makeup lessons can she still book?", options: ["2", "3", "1", "0: they're all from December"], a: 0,
+      { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "This is Cora's full list after today. How many makeup lessons can she still book?", options: ["2", "3", "1", "0"], a: 0,
         why: "Three rows, but the Dec 16 one says (used) and 0 visit. The Dec 9 and Dec 23 tokens have 1 visit each." },
       { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "You cancelled Cora's Wednesday Dec 9 lesson. Which row did that cancellation create?", options: ["The one whose From line ends Dec 9, 2026", "The top row, because new tokens go first", "The (used) row, because it was just used", "The one valid until the latest date"], a: 0,
         why: "The From line names the lesson each token came from. Order and dates don't tell you; all three were created today." },
-      { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "Which token can't be used for a makeup, and why?", options: ["Dec 16: it's already been used (0 visit)", "Dec 23: that lesson hasn't happened yet", "Dec 9: it's the newest", "None: all three show 1 visit"], a: 0,
-        why: "A token from a future lesson is still valid; it was issued when the lesson was cancelled. Only the used one is spent." },
+      { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "Which token can't be used for a makeup, and why?", options: ["Dec 16: it's already been used (0 visit)", "Dec 23: that lesson hasn't happened yet", "None: all three are valid until Dec 3, 2027", "Dec 9: it was only created today"], a: 0,
+        why: "A future lesson's token is valid from the moment the lesson is cancelled, and the valid-until date doesn't tell you whether a token is spent. Only the (used) row, with 0 visit, can't be used." },
       { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "How do you confirm today's cancellation didn't create a duplicate?", options: ["Exactly one row says From … Dec 9, 2026", "Press Add credit and see whether Opus1 objects", "Check that the newest token is at the top", "Count the rows: there should be one per week"], a: 0,
-        why: "One cancelled lesson, one token. Add credit would create a new one: never use it to check." },
-      { kind: "check", prompt: "Cora's parent asks how many makeup lessons she has left and until when. Using this list, you say:", options: ["“Two makeup lessons, both good until December 3, 2027.”", "“Three credits, valid until December 2027.”", "“Two, good until December 9 and December 23, 2027.”", "“Two Service Credits, 1 visit each.”"], a: 0,
-        why: "Two active tokens, both valid until Dec 3, 2027 (one year from the day they were created). Say makeup lessons, not credits or Service Credits." }
+        why: "One cancelled lesson, one token. Add credit would create a new one: never use it to check." }
     ] },
     booking: { title: "Scenario: off the books", needs: ["booking"], items: [
       { kind: "scenario", prompt: "Bea messages: “I'll just see Cora on Tuesday at 4:40 for her makeup. You can put it in the system later.”", options: [

@@ -9,6 +9,7 @@ let ROOM = (P.get("room") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4
 const PRACTICE = P.get("practice") || "";
 const rp = p => `rooms/${ROOM}/${p}`;
 const rank = (S, players, uid) => Object.keys(players).map(u => ({ u, c: S?.coins?.[u] ?? G.START })).sort((a, b) => b.c - a.c).findIndex(x => x.u === uid) + 1;
+const named = v => { const o = {}; Object.entries(v || {}).forEach(([u, p]) => { if (p && p.name) o[u] = p; }); return o; }; // ignore half-written records
 const phaseKey = S => S ? [S.phase, S.step, S.view?.i ?? "", S.view?.qi ?? "", S.view?.rev ?? ""].join(":") : "";
 function joinBox(compact) {
   const url = location.origin + location.pathname + `?room=${ROOM}${LOCALQ}`;
@@ -21,16 +22,38 @@ function bindJoinBox(root) {
 
 /* ================= STAGE ================= */
 window.GTO_STAGE = async function () {
-  await B.init();
+  const me = await B.init(), meta = (await B.get(rp("meta"))) || {}, HOST = meta.host === me;
   let S = null, players = {}, prevKey = null, lastHTML = "", lastN = 0, connected = true;
+  // Host remote: in the host's own browser the Stage drives the game through the host tab (same browser, no server).
+  const remote = HOST && "BroadcastChannel" in window ? new BroadcastChannel("gto-remote-" + ROOM) : null;
+  let hb = { at: 0, label: "Next ▶", paused: false };
+  const send = cmd => remote && remote.postMessage({ cmd });
+  if (remote) {
+    remote.onmessage = e => { if (e.data && e.data.hb) { hb = Object.assign({ at: Date.now() }, e.data); paintRemote(); } };
+    setInterval(() => { remote.postMessage({ tick: 1 }); paintRemote(); }, 1000);
+    window.addEventListener("keydown", e => {
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "") || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key === " " || e.key === "ArrowRight" ? "next" : e.key === "ArrowLeft" ? "back" : /^p$/i.test(e.key) ? "pause" : /^t$/i.test(e.key) ? "ext" : /^h$/i.test(e.key) ? "hide" : "";
+      if (k === "hide") { document.body.classList.toggle("noremote"); return; }
+      if (k) { e.preventDefault(); send(k); }
+    });
+  }
+  function paintRemote() {
+    if (!remote) return; let r = document.getElementById("remote");
+    if (!r) { r = document.createElement("div"); r.id = "remote"; document.body.appendChild(r); r.onclick = e => { const c = e.target.closest("[data-rc]"); if (c) send(c.dataset.rc); }; }
+    const live = Date.now() - hb.at < 5000;
+    const html = live ? `<button class="btn go" data-rc="next">${G.esc(hb.label)}</button><button class="btn sm" data-rc="pause">${hb.paused ? "Resume" : "Pause"}</button><button class="btn sm" data-rc="ext">+30 s</button><span class="dim rk">H hides this</span>`
+      : `<span class="warn">Host controls tab isn't open. Reopen it in this browser to run the game.</span>`;
+    if (r.dataset.h !== html) { r.innerHTML = html; r.dataset.h = html; }
+  }
   B.onConnected(c => { connected = c; draw(); });
   B.on(rp("state"), v => { S = v; draw(); G.playFx(S); });
-  B.on(rp("players"), v => { players = v || {}; const n = Object.keys(players).length; if (n > lastN && S && S.phase === "lobby") G.sfx.join(); lastN = n; draw(); });
+  B.on(rp("players"), v => { players = named(v); const n = Object.keys(players).length; if (n > lastN && S && S.phase === "lobby") G.sfx.join(); lastN = n; draw(); });
   setInterval(() => { const t = document.getElementById("stimer"); if (t && S) { t.innerHTML = G.timerHTML(S); const r = G.remain(S); if (r > 0 && r < 5500 && !S.paused) G.sfx.tick(); } }, 1000);
   function draw() {
     if (!S) { app.innerHTML = `<div class="wrap"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="dim">Waiting for the host…</p></div>`; return; }
     const key = phaseKey(S), changed = key !== prevKey;
-    const html = `<div class="stage"><div class="sbar"><h1 class="logo">Grand Theft<small>Opus</small></h1><div class="row"><span class="pill">Room <b class="disp" style="font-size:18px">${E_(ROOM)}</b></span><span class="pill"><i class="dot ${connected ? "on" : ""}"></i>${Object.keys(players).length} crew</span>${G.audioControls()}</div></div>
+    const html = `<div class="stage"><div class="sbar"><h1 class="logo">Grand Theft<small>Opus</small></h1><div class="row">${S.phase !== "lobby" ? `<span class="pill joinmini">Joining late? <b>${E_(location.host + location.pathname.replace(/\/$/, ""))}/?room=${E_(ROOM)}</b></span>` : ""}<span class="pill"><i class="dot ${connected ? "on" : ""}"></i>${Object.values(players).filter(p => p.on !== false).length} crew</span>${G.audioControls()}</div></div>
       <div class="smain"><div id="stimer" style="margin-bottom:12px">${G.timerHTML(S)}</div>${G.renderMain(S, players, { joinBox: joinBox(false) })}</div>
       <div class="footnote">All characters and screens are fictional demo content from Payam's Opus1 test school. Coins have no real value. Payam FM: original Payam piano theme · piano samples: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0.</div></div>`;
     if (html !== lastHTML || changed) { app.innerHTML = html; lastHTML = html; G.bindAudio(app, () => { lastHTML = ""; draw(); }); bindJoinBox(app); G.afterMain(app, S, changed); }
@@ -56,14 +79,25 @@ window.GTO_PLAYER = async function () {
   const inp = (f, val) => B.set(rp(`inputs/${me}/${f}`), val);
   B.onConnected(c => { connected = c; paintHead(); });
   B.on(rp("state"), v => { S = v; const k = phaseKey(S); if (k !== prevKey) { sel = {}; } draw(); G.playFx(S); if (joined) G.phaseFx(S, prevKey, k); prevKey = k; });
-  B.on(rp("players"), v => { players = v || {}; const was = joined; joined = !!players[me]; if (was && !joined) { G.toast("You were removed from the room by the host."); } draw(); });
+  let stopPres = null, wasReq = null;
+  B.on(rp("players"), v => {
+    players = named(v); const was = joined; joined = !!players[me];
+    if (joined && !stopPres) stopPres = B.presence(rp(`players/${me}`)); // tells the host when this tab closes or drops
+    if (was && !joined) { if (stopPres) { stopPres(); stopPres = null; } G.toast("The host removed you from this game. You can join again with a new alias.", 6000); drawJoin(true); }
+    draw();
+  });
   B.on(rp("claims"), v => { claims = v || {}; if (!joined) drawJoin(); });
   B.on(`rooms/${ROOM}/private/${me}`, v => {
     myPriv = v || {}; const l = myPriv.last;
     if (l && l.at > lastNoteAt && joined) { if (lastNoteAt) { G.toast(`<b>${l.d > 0 ? "+" : ""}${G.fmt(l.d)}</b> ${G.COIN} · ${E_(l.why)}`, 3600); if (l.d > 0) G.sfx.coin(); else if (l.d < 0) G.sfx.bad(); } lastNoteAt = l.at; }
     draw();
   });
-  B.on(rp(`inputs/${me}`), v => { myInputs = v || {}; draw(); });
+  B.on(rp(`inputs/${me}`), v => {
+    myInputs = v || {};
+    if (!joined && wasReq && !myInputs.rejoin) setTimeout(() => { if (!joined && !myInputs.rejoin) G.toast("Your host didn't approve that rejoin. Check it's your alias, or join as someone new.", 6000); }, 2500);
+    wasReq = myInputs.rejoin || null;
+    if (!joined) drawJoin(true); else draw();
+  });
   const tickTimer = () => { const t = document.getElementById("ptimer"); if (t && S) t.innerHTML = G.timerHTML(S); };
   setInterval(tickTimer, 1000);
 
@@ -136,6 +170,10 @@ window.GTO_PLAYER = async function () {
       d = `<div class="grid"><b>${a != null ? "Answer chosen. Now set your wager." : "Choose an answer on the left."}</b>
         <div class="card grid" style="gap:6px"><div class="row" style="justify-content:space-between"><b>Wager</b><span id="wv">${G.coins(w)}</span></div><input type="range" id="hw" min="0" max="${max}" step="50" value="${Math.min(w, max)}" ${locked ? "disabled" : ""} style="width:100%;accent-color:#ffc83a"><div class="dim" style="font-size:13px">Right answer doubles it. You never drop below ${G.FLOOR}.</div></div>
         ${locked ? '<div class="pill" style="justify-self:center">✅ Locked in</div>' : `<button class="btn go" id="hsend" ${a != null ? "" : "disabled"}>Lock in</button>`}</div>`;
+    } else if (ph === "standings") {
+      const rows = v.rows || [], i = rows.findIndex(r => r.u === me), r = rows[i] || {}, st = (S.streak || {})[me];
+      d = `<div class="card dockcard"><div class="dim">Your position</div><div class="disp" style="font-size:64px;line-height:1;color:var(--gold)">#${i + 1}</div><div>${G.coins(r.c ?? S.coins?.[me] ?? G.START)}</div>
+        ${r.move > 0 ? `<div class="mv up" style="margin-top:6px">▲ ${r.move} ${r.move === 1 ? "place" : "places"}</div>` : r.move < 0 ? `<div class="mv dn" style="margin-top:6px">▼ ${-r.move}</div>` : ""}${st ? `<div class="pill" style="margin-top:8px">🔥 ${st} right in a row</div>` : ""}${i > 0 && rows[i - 1] ? `<p class="dim" style="margin:10px 0 0">${G.fmt(rows[i - 1].c - r.c)} coins behind #${i}.</p>` : i === 0 ? `<p class="dim" style="margin:10px 0 0">You're in the lead. Hold it.</p>` : ""}</div>`;
     } else if (ph === "podium") d = `<div class="card dockcard"><div style="font-size:54px">${E_(players[me].emoji)}</div><b style="font-size:24px">You finished #${rank(S, players, me)}</b><div>${G.coins(S.coins?.[me] ?? G.START)}</div>${badgeRow()}<p class="dim">Thanks for playing Grand Theft Opus.</p></div>`;
     else d = waitCard("Watch the reveal");
     d = `<div id="ptimer" style="margin-bottom:10px"></div>` + d;
@@ -179,15 +217,15 @@ window.GTO_PLAYER = async function () {
   /* ================= MISSIONS: full-screen Opus1 simulator ================= */
   // Correct click → green box + NICE! → the real resulting screen, with the next objective. No Continue button.
   // Wrong click → a note along the bottom (controls stay usable); consequence screens get a "Put it back" button.
-  const mkey = id => `gto-m-${ROOM}-${id}`;
+  const mkey = id => `gto-m-${ROOM}-${me}-${id}`; // localStorage: survives closing and reopening the tab
   function startMission(id, practice) {
     const m = G.mission(id); if (!m) return;
-    let saved = null; if (!practice) { try { saved = JSON.parse(sessionStorage.getItem(mkey(id)) || "null"); } catch (e) {} }
+    let saved = null; if (!practice) { try { saved = JSON.parse(localStorage.getItem(mkey(id)) || "null"); } catch (e) {} }
     M = Object.assign({ id, m, step: 0, wrong: 0, hints: 0, heat: 0, start: Date.now(), practice, zoom: 1, note: null, hint: false, danger: null, choiceOk: 1, busy: false, undo: null }, saved || {}, { m, practice, busy: false, undo: null, danger: null });
     if (!practice) inp("mp_" + id, M.step);
     renderMission();
   }
-  const persist = () => { if (M && !M.practice) try { sessionStorage.setItem(mkey(M.id), JSON.stringify({ step: M.step, wrong: M.wrong, hints: M.hints, heat: M.heat, start: M.start, choiceOk: M.choiceOk })); } catch (e) {} };
+  const persist = () => { if (M && !M.practice) try { localStorage.setItem(mkey(M.id), JSON.stringify({ step: M.step, wrong: M.wrong, hints: M.hints, heat: M.heat, start: M.start, choiceOk: M.choiceOk })); } catch (e) {} };
   function closeMission() { M = null; const o = document.getElementById("mov"); if (o) o.remove(); document.body.classList.remove("inmission"); }
   function addHeat(n) { if (n) M.heat = Math.min(5, M.heat + n); }
   function renderMission() {
@@ -240,7 +278,7 @@ window.GTO_PLAYER = async function () {
   function finish(tip) {
     const m = M.m, flawless = !M.wrong && !M.hints, hasChoice = m.steps.some(x => x.choice), choice = hasChoice && M.choiceOk ? 1 : 0;
     const est = G.missionPay(m, { wrong: M.wrong, hints: M.hints, heat: M.heat, choice });
-    if (!M.practice) { inp("ms_" + M.id, ["done", Date.now() - M.start, M.wrong, M.hints, M.heat, choice].join("|")); try { sessionStorage.removeItem(mkey(M.id)); } catch (e) {} }
+    if (!M.practice) { inp("ms_" + M.id, ["done", Date.now() - M.start, M.wrong, M.hints, M.heat, choice].join("|")); try { localStorage.removeItem(mkey(M.id)); } catch (e) {} }
     const practice = M.practice;
     closeMission();
     G.passedCard(m.title, practice ? null : est, [tip && E_(tip), m.after && `<span class="dim">${E_(m.after)}</span>`, flawless && "<b>Flawless!</b>", PRACTICE && "<span class='dim'>Practice run: not scored.</span>"].filter(Boolean).join("<br>"));
@@ -272,7 +310,15 @@ window.GTO_PLAYER = async function () {
   /* ---- join ---- */
   function drawJoin(full) {
     const taken = claims.names || {}, takenE = claims.emoji || {};
-    if (!full && document.getElementById("nm")) {
+    const req = myInputs.rejoin && players[myInputs.rejoin];
+    if (req) { // waiting for the host to approve a rejoin from this device
+      lastHead = lastMain = lastDock = null;
+      app.innerHTML = `<div class="pbody grid" style="gap:16px"><h1 class="logo" style="font-size:48px">Grand Theft<small>Opus</small></h1><div class="card grid" style="text-align:center"><div style="font-size:54px">${E_(req.emoji)}</div><b style="font-size:22px">Rejoining as ${E_(req.name)}</b><p class="lede" style="margin:0 auto">Your host needs to approve it. Pop a message in Zoom chat: <b>“Rejoin ${E_(req.name)}”</b>.</p><p class="dim" style="margin:0">Your coins and badges come with you.</p><button class="btn ghost" id="rjcancel">Cancel</button></div></div>`;
+      document.getElementById("rjcancel").onclick = () => inp("rejoin", null);
+      return;
+    }
+    const rjN = app.querySelectorAll("[data-rj]").length;
+    if (!full && document.getElementById("nm") && rjN === Object.keys(players).length) {
       app.querySelectorAll("[data-n]").forEach(b => { const t = !!taken[G.key(b.dataset.n)]; b.classList.toggle("taken", t); b.disabled = t; });
       app.querySelectorAll("[data-e]").forEach(b => { const t = !!takenE[G.ekey(b.dataset.e)]; b.classList.toggle("taken", t); b.disabled = t; b.classList.toggle("on", pick.emoji === b.dataset.e); });
       return;
@@ -284,12 +330,15 @@ window.GTO_PLAYER = async function () {
       <div class="card grid"><b>1 · Your alias</b><input class="txt" id="nm" maxlength="22" placeholder="Pick one below or invent your own" value="${E_(pick.name)}" autocomplete="off">
         <div class="names">${C.names.map(n => `<button data-n="${E_(n)}" class="${taken[G.key(n)] ? "taken" : ""}" ${taken[G.key(n)] ? "disabled" : ""}>${E_(n)}</button>`).join("")}</div></div>
       <div class="card grid"><b>2 · Your emoji</b><div class="emo">${C.emoji.map(e => { const t = takenE[G.ekey(e)]; return `<button data-e="${E_(e)}" class="${pick.emoji === e ? "on" : ""} ${t ? "taken" : ""}" ${t ? "disabled" : ""} aria-label="emoji ${E_(e)}">${E_(e)}</button>`; }).join("")}</div></div>
-      <button class="btn go" id="join" style="font-size:20px">Join room ${E_(ROOM)} ▶</button><p class="footnote">Best on a laptop or desktop. Participation is optional and anonymous. Coins are fictional.</p></div>`;
+      <button class="btn go" id="join" style="font-size:20px">Join room ${E_(ROOM)} ▶</button>
+      ${Object.keys(players).length ? `<details class="card"><summary><b>Already playing on another device? Rejoin</b></summary><p class="dim" style="margin:8px 0">Tap your alias. Your host approves it, and your coins carry over. (Same computer and browser? Just reopen the link: you're back automatically.)</p><div class="names">${Object.entries(players).sort((a, b) => (a[1].on === false ? 0 : 1) - (b[1].on === false ? 0 : 1)).map(([u, p]) => `<button data-rj="${E_(u)}">${E_(p.emoji)} ${E_(p.name)}${p.on === false ? ' <span class="dim">· offline</span>' : ""}</button>`).join("")}</div></details>` : ""}
+      <p class="footnote">Best on a laptop or desktop. Participation is optional and anonymous. Coins are fictional.</p></div>`;
     const nm = document.getElementById("nm");
     nm.oninput = () => pick.name = nm.value; nm.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); join(); } };
     app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { pick.name = b.dataset.n; nm.value = b.dataset.n; });
     app.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { pick.emoji = b.dataset.e; drawJoin(); });
     document.getElementById("join").onclick = join;
+    app.querySelectorAll("[data-rj]").forEach(b => b.onclick = () => inp("rejoin", b.dataset.rj));
   }
   async function join() {
     const name = pick.name.trim().slice(0, 22), emoji = pick.emoji;

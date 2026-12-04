@@ -40,6 +40,7 @@ window.GTO_BACKEND = (function () {
       remove: p => locked(() => { const db = read(); setPath(db, p, null); writeLocal(db); }),
       on: (p, cb) => { const s = { path: p, cb, last: undefined }; localSubs.push(s); setTimeout(notifyLocal, 0); return () => { const i = localSubs.indexOf(s); if (i >= 0) localSubs.splice(i, 1); }; },
       claim: (p, me) => locked(() => { const db = read(); const cur = getPath(db, p); if (cur == null || cur === me) { setPath(db, p, me); writeLocal(db); return true; } return false; }),
+      presence: () => () => {},
       dispose: () => {}
     };
   }
@@ -72,6 +73,14 @@ window.GTO_BACKEND = (function () {
       set: (p, v) => db.ref(p).set(v), update: (p, obj) => db.ref(p).update(obj), remove: p => db.ref(p).remove(),
       on: (p, cb) => { const r = db.ref(p); const h = s => cb(s.val()); r.on("value", h); return () => r.off("value", h); },
       claim: async (p, me) => (await db.ref(p).transaction(cur => (cur === null || cur === me ? me : undefined))).committed,
+      // Online/offline marker on a player record: on:true while connected; the server flips it to on:false if the tab
+      // closes or the connection drops. Re-armed on every reconnect. Returns a stop function (used when a player is removed).
+      presence: p => {
+        const r = db.ref(p), TS = firebase.database.ServerValue.TIMESTAMP, c = db.ref(".info/connected");
+        const h = s => { if (s.val()) r.onDisconnect().update({ on: false, seen: TS }).then(() => r.update({ on: true, seen: TS })).catch(() => {}); };
+        c.on("value", h);
+        return () => { c.off("value", h); r.onDisconnect().cancel().catch(() => {}); };
+      },
       dispose: () => { try { app && name && app.delete(); } catch (e) {} }
     };
   }

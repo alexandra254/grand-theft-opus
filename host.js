@@ -31,7 +31,8 @@ window.GTO_HOST = async function runHost() {
   let E = (await B.get(`rooms/${ROOM}/private/${me}/engine`)) || {};
   E = Object.assign({ shown: {}, struck: {}, truthHit: {}, opts: {}, awarded: {}, pairs: [], qp: {}, order: [], rt: {}, unshown: [] }, E);
   E.order = Object.values(E.order || {}); E.pairs = Object.values(E.pairs || {}); E.unshown = Object.values(E.unshown || {});
-  S.coins = S.coins || {}; S.view = S.view || {}; S.unlocked = S.unlocked || {}; S.badges = S.badges || {};
+  S.coins = S.coins || {}; S.view = S.view || {}; S.unlocked = S.unlocked || {}; S.badges = S.badges || {}; S.away = S.away || {};
+  E.streak = E.streak || {};
   let players = {}, inputs = {}, connected = true, ready = false;
   let lastS = "", lastE = "";
   const save = () => { const js = JSON.stringify(S), je = JSON.stringify(E); if (js !== lastS) { lastS = js; B.set(rp(ROOM, "state"), S); } if (je !== lastE) { lastE = je; B.set(`rooms/${ROOM}/private/${me}/engine`, E); } };
@@ -39,27 +40,42 @@ window.GTO_HOST = async function runHost() {
   const note = (u, d, why) => { priv[`${u}/last`] = { d, why, at: B.now() }; };
   const flush = () => { if (Object.keys(priv).length) { B.update(rp(ROOM, "private"), Object.assign({}, priv)); Object.keys(priv).forEach(k => delete priv[k]); } };
   function add(u, d, why) { if (!players[u]) return; const cur = S.coins[u] ?? G.START, nv = Math.max(G.FLOOR, cur + d); S.coins[u] = nv; note(u, nv - cur, why); }
+  // Everyone with a record keeps their coins and can be scored. "present" = online and not set aside: the only
+  // players the game waits for. A player who drops out never blocks the room; when they come back they count again.
   const active = () => Object.keys(players);
+  const online = u => !!players[u] && players[u].on !== false;
+  const present = () => active().filter(u => online(u) && !S.away[u]);
   const setTimer = sec => { S.dur = sec * 1000; S.endsAt = B.now() + S.dur; S.paused = 0; };
   const clearTimer = () => { S.endsAt = 0; S.paused = 0; S.dur = 0; };
   const rankList = () => active().map(u => ({ u, name: players[u].name, emoji: players[u].emoji, c: S.coins[u] ?? G.START })).sort((a, b) => b.c - a.c);
   const inp = (u, f) => inputs[u] && inputs[u][f];
 
   B.onConnected(c => { connected = c; render(); });
+  const wasOn = {};
   B.on(rp(ROOM, "players"), v => {
-    players = v || {};
+    players = {}; Object.entries(v || {}).forEach(([u, p]) => { if (p && p.name) players[u] = p; }); // ignore half-written records
+    Object.keys(players).forEach(u => { const on = online(u); if (on && wasOn[u] === false && S.away[u]) delete S.away[u]; wasOn[u] = on; }); // back online: counted again
+    Object.keys(S.away).forEach(u => { if (!players[u]) delete S.away[u]; });
     Object.keys(players).forEach(u => { if (S.coins[u] == null) S.coins[u] = G.START; if (E.qp[u] == null) { E.order.push(u); E.qp[u] = Math.floor((E.order.length - 1) / 2) % C.quipPrompts.length; B.set(`rooms/${ROOM}/private/${u}/qp`, E.qp[u]); } });
+    if (ready) onInputs(); // someone left: the room may no longer be waiting for anybody
     save(); render();
   });
-  B.on(rp(ROOM, "inputs"), v => { inputs = v || {}; onInputs(); render(); });
+  let lastIn = {};
+  B.on(rp(ROOM, "inputs"), v => {
+    inputs = v || {};
+    Object.keys(S.away).forEach(u => { const j = JSON.stringify(inputs[u] || null); if (lastIn[u] !== undefined && j !== lastIn[u]) delete S.away[u]; }); // a set-aside player who answers is back
+    lastIn = {}; Object.keys(inputs).forEach(u => lastIn[u] = JSON.stringify(inputs[u]));
+    if (ready) onInputs(); render();
+  });
 
   /* ---------- running order ---------- */
   function goStep(i) {
     if (i < 0 || i >= C.script.length) return;
     // Coins as they stood when this step began, so "Restart this step" can roll back its awards instead of paying twice.
-    if (!E.snap || E.snap.step !== i) E.snap = { step: i, coins: Object.assign({}, S.coins) };
+    if (!E.snap || E.snap.step !== i) E.snap = { step: i, coins: Object.assign({}, S.coins), streak: Object.assign({}, E.streak) };
     S.step = i; clearTimer(); const s = C.script[i]; S.fx = null;
     if (s.t === "lobby") { S.phase = "lobby"; S.view = {}; }
+    if (s.t === "chapter" || s.t === "wager") E.chapSnap = Object.assign({}, S.coins); // standings measure the climb from here
     if (s.t === "chapter") {
       // One small supply crate per chapter (25–100): fun, never decisive. Paid once even if the step is replayed.
       const d = G.rnd(1, 6); S.phase = "chapter"; S.view = { n: s.n, title: s.title, goal: s.goal, area: s.area, dice: d, crate: "" };
@@ -71,7 +87,7 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "quiz") startQuiz(s.set, 0);
     if (s.t === "bluff") { const q = C.bluffs[s.q]; S.phase = "bluff-write"; S.view = { qi: s.q, q: q.q, n: 0 }; setTimer(50); }
     if (s.t === "majority") { S.phase = "majority"; S.view = { n: 0 }; setTimer(40); }
-    if (s.t === "missions") { const m = G.mission(s.ids[0]); S.phase = "missions"; S.view = { ids: s.ids, area: m.area, guided: !!m.guided, done: {}, prog: {}, total: active().length }; } // self-paced: the host ends it
+    if (s.t === "missions") { const m = G.mission(s.ids[0]); S.phase = "missions"; S.view = { ids: s.ids, area: m.area, guided: !!m.guided, done: {}, prog: {}, who: {}, total: present().length }; } // self-paced: the host ends it
     if (s.t === "quip") { buildPairs(); if (!E.pairs.length) return goStep(i + 1); startPair(0); }
     if (s.t === "wager") { S.phase = "wager-bonus"; const ranked = active().sort((a, b) => (S.coins[a] || 0) - (S.coins[b] || 0)), lucky = ranked.slice(0, Math.floor(ranked.length / 3)); lucky.forEach(u => add(u, G.rnd(2, 6) * 50, "Getaway car bonus")); S.view = { n: lucky.length }; }
     if (s.t === "podium") { S.phase = "podium"; S.view = { rev: 0, rank: rankList() }; }
@@ -86,26 +102,32 @@ window.GTO_HOST = async function runHost() {
   }
   function scoreQuiz() {
     const v = S.view, it = G.quizItem(v), f = qf(v), counts = it.options.map(() => 0), lim = Math.max(1, S.dur || 30000);
-    active().forEach(u => { const a = inp(u, f); if (a == null) { note(u, 0, "No answer this time — read the why."); return; } counts[a] = (counts[a] || 0) + 1;
-      if (Number(a) === it.a) { const dt = (E.rt[u] || B.now()) - v.start; add(u, 150 + Math.max(0, Math.round(20 * (1 - dt / lim))), "Right answer"); } else note(u, 0, "Not this time — read the why."); });
+    // Streak: 3 right in a row +25, 4 +50, 5+ +75. A miss resets it; being offline or set aside doesn't.
+    const here = new Set(present());
+    active().forEach(u => { const a = inp(u, f); if (a == null) { if (here.has(u)) { E.streak[u] = 0; note(u, 0, "No answer this time. Read the why."); } return; } counts[a] = (counts[a] || 0) + 1;
+      if (Number(a) === it.a) { const dt = (E.rt[u] || B.now()) - v.start, k = E.streak[u] = (E.streak[u] || 0) + 1, bonus = k >= 3 ? 25 * Math.min(3, k - 2) : 0;
+        add(u, 150 + Math.max(0, Math.round(20 * (1 - dt / lim))) + bonus, bonus ? `Right answer · 🔥 ${k} in a row (+${bonus})` : "Right answer"); }
+      else { E.streak[u] = 0; note(u, 0, "Not this time. Read the why."); } });
+    S.streak = Object.fromEntries(Object.entries(E.streak).filter(([, k]) => k >= 2));
     S.phase = "quiz-reveal"; S.view = Object.assign({}, v, { counts }); clearTimer();
   }
 
   function onInputs() {
-    const ph = S.phase, v = S.view, all = active().length;
-    if (ph === "quiz") { const f = qf(v); active().forEach(u => { if (inp(u, f) != null && !E.rt[u]) E.rt[u] = B.now(); }); v.n = active().filter(u => inp(u, f) != null).length; save(); if (all && v.n >= all) next(ph); }
+    const ph = S.phase, v = S.view, here = present(), all = here.length; v.tot = all;
+    if (ph === "quiz") { const f = qf(v); active().forEach(u => { if (inp(u, f) != null && !E.rt[u]) E.rt[u] = B.now(); }); v.n = here.filter(u => inp(u, f) != null).length; save(); if (all && v.n >= all) next(ph); }
     else if (ph === "bluff-write") {
       const q = C.bluffs[v.qi], re = new RegExp(q.truthRe, "i"); E.truthHit[v.qi] = E.truthHit[v.qi] || {};
       active().forEach(u => { const b = inp(u, "b" + v.qi); if (!b) return; if (re.test(b) || G.similar(b, q.truth)) { if (!E.truthHit[v.qi][u]) { E.truthHit[v.qi][u] = 1; add(u, 150, "Too close to the truth! Bonus — now write another fake."); } else note(u, 0, "Still too close to the truth. Try another fake."); B.set(rp(ROOM, `inputs/${u}/b${v.qi}`), null); } });
-      v.n = active().filter(u => inp(u, "b" + v.qi)).length; flush(); save(); if (all && v.n >= all) next(ph);
-    } else if (ph === "bluff-vote") { v.n = active().filter(u => inp(u, "v" + v.qi)).length; save(); if (all && v.n >= all) next(ph); }
-    else if (ph === "majority") { v.n = active().filter(u => inp(u, "mp") != null).length; save(); if (all && v.n >= all) next(ph); }
+      v.n = here.filter(u => inp(u, "b" + v.qi)).length; flush(); save(); if (all && v.n >= all) next(ph);
+    } else if (ph === "bluff-vote") { v.n = here.filter(u => inp(u, "v" + v.qi)).length; save(); if (all && v.n >= all) next(ph); }
+    else if (ph === "majority") { v.n = here.filter(u => inp(u, "mp") != null).length; save(); if (all && v.n >= all) next(ph); }
     else if (ph === "missions") {
-      const done = {}, prog = {};
+      const done = {}, prog = {}, who = {};
       (v.ids || []).forEach(id => {
         done[id] = 0; prog[id] = 0;
         active().forEach(u => {
-          const r = inp(u, "ms_" + id); if (inp(u, "mp_" + id) != null && !r) prog[id]++;
+          const r = inp(u, "ms_" + id); if (inp(u, "mp_" + id) != null && !r) { prog[id]++; who[u] = Number(inp(u, "mp_" + id)) || 0; }
+          if (r) who[u] = "d";
           if (!r) return; done[id]++;
           const k = u + "|" + id; if (E.awarded[k]) return; E.awarded[k] = 1;
           const m = G.mission(id), [, ms, wrong, hints, heat, choice] = String(r).split("|").map(Number);
@@ -114,10 +136,10 @@ window.GTO_HOST = async function runHost() {
           S.badges[u] = S.badges[u] || {}; S.badges[u][id] = 1;
         });
       });
-      v.done = done; v.prog = prog; v.total = all;
+      v.done = done; v.prog = prog; v.who = who; v.total = all;
       flush(); save();
-    } else if (ph === "quip") { const pr = E.pairs[v.i]; if (!pr) return; const voters = active().filter(u => u !== pr.a && u !== pr.b); v.n = voters.filter(u => inp(u, "qv" + v.i)).length; save(); if (voters.length && v.n >= voters.length) next(ph); }
-    else if (ph === "wager") { v.n = active().filter(u => inp(u, "ha") != null).length; save(); if (all && v.n >= all) next(ph); }
+    } else if (ph === "quip") { const pr = E.pairs[v.i]; if (!pr) return; const voters = here.filter(u => u !== pr.a && u !== pr.b); v.tot = voters.length; v.n = voters.filter(u => inp(u, "qv" + v.i)).length; save(); if (voters.length && v.n >= voters.length) next(ph); }
+    else if (ph === "wager") { v.n = here.filter(u => inp(u, "ha") != null).length; save(); if (all && v.n >= all) next(ph); }
   }
 
   function buildOptions() {
@@ -169,25 +191,42 @@ window.GTO_HOST = async function runHost() {
     S.view = { counts, answer: W.answer };
   }
 
+  // Standings between rounds: top of the table, who climbed, who's on a streak, and what's next.
+  function toStandings() {
+    const before = E.chapSnap || (E.snap && E.snap.coins) || {}, rk = list => list.map(r => r.u);
+    const now = rankList(), prev = rk(active().map(u => ({ u, c: before[u] ?? S.coins[u] ?? G.START })).sort((a, b) => b.c - a.c));
+    const rows = now.map((r, i) => ({ u: r.u, name: r.name, emoji: r.emoji, c: r.c, move: prev.indexOf(r.u) < 0 ? 0 : prev.indexOf(r.u) - i, gain: r.c - (before[r.u] ?? r.c) }));
+    const climb = rows.filter(r => r.move > 0).sort((a, b) => b.move - a.move || b.gain - a.gain)[0];
+    const nx = C.script[S.step + 1] || {};
+    S.phase = "standings"; clearTimer();
+    S.view = { rows, climb: climb ? climb.u : "", next: nx.t === "chapter" ? `Chapter ${nx.n}: ${nx.title}` : nx.t === "wager" ? "The Last Score" : nx.t === "podium" ? "The podium" : "" };
+  }
   let lastManual = 0;
   function next(expect) {
     if (expect === "manual") { if (Date.now() - lastManual < 700) return; lastManual = Date.now(); } else if (expect && expect !== S.phase) return;
     const ph = S.phase;
-    if (ph === "teach") { if (S.view.i + 1 < S.view.of) S.view.i++; else return goStep(S.step + 1); }
+    if (ph === "teach") { if (S.view.i + 1 < S.view.of) S.view.i++; else return advance(); }
     else if (ph === "quiz") scoreQuiz();
-    else if (ph === "quiz-reveal") { const v = S.view; if (v.i + 1 < v.of) startQuiz(v.set, v.i + 1); else return goStep(S.step + 1); }
+    else if (ph === "quiz-reveal") { const v = S.view; if (v.i + 1 < v.of) startQuiz(v.set, v.i + 1); else return advance(); }
+    else if (ph === "standings") return goStep(S.step + 1);
     else if (ph === "bluff-write") { buildOptions(); S.phase = "bluff-vote"; setTimer(30); }
     else if (ph === "bluff-vote") { scoreBluff(); S.phase = "bluff-reveal"; clearTimer(); }
     else if (ph === "bluff-reveal") { if (S.view.rev < S.view.order.length) S.view.rev++; else { S.phase = "learn"; S.view = Object.assign({}, C.bluffs[S.view.qi].learn); } }
     else if (ph === "majority") { scoreMajority(); S.phase = "majority-reveal"; clearTimer(); }
     else if (ph === "majority-reveal") { const o = C.majority.options[S.view.top[0]]; S.phase = "learn"; S.view = { title: o.t, body: o.learn, tag: "Majority Rules winner" }; }
     else if (ph === "quip") scorePair();
-    else if (ph === "quip-result") { if (S.view.i + 1 < E.pairs.length) startPair(S.view.i + 1); else return goStep(S.step + 1); }
+    else if (ph === "quip-result") { if (S.view.i + 1 < E.pairs.length) startPair(S.view.i + 1); else return advance(); }
     else if (ph === "wager-bonus") { S.phase = "wager"; S.view = { n: 0 }; setTimer(40); }
     else if (ph === "wager") { scoreWager(); S.phase = "wager-reveal"; clearTimer(); }
     else if (ph === "podium") S.view.rev = Math.min((S.view.rev || 0) + 1, 4);
-    else return goStep(S.step + 1);
+    else return advance();
     flush(); save(); render();
+  }
+  // Moving on. At the end of a chapter (and before The Last Score) the standings come up first.
+  function advance() {
+    const nx = C.script[S.step + 1] || {}, cur = C.script[S.step] || {};
+    if ((nx.t === "chapter" || nx.t === "wager") && cur.t !== "lobby" && cur.t !== "chapter" && active().length) { toStandings(); flush(); save(); render(); return; }
+    goStep(S.step + 1);
   }
   // Restart the current step: clears its answers and awards so it can be replayed (handy in tests and live).
   function stepFields(s) {
@@ -207,14 +246,55 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "missions") Object.keys(E.awarded).forEach(k => { if (s.ids.some(id => k.endsWith("|" + id))) delete E.awarded[k]; });
     if (s.t === "bluff") { delete E.truthHit[s.q]; delete E.struck[s.q]; }
     if (s.t === "chapter" && E.crates) delete E.crates[s.n];
-    if (E.snap && E.snap.step === S.step) Object.entries(E.snap.coins).forEach(([u, c]) => { if (S.coins[u] != null) S.coins[u] = c; });
+    if (E.snap && E.snap.step === S.step) { Object.entries(E.snap.coins).forEach(([u, c]) => { if (S.coins[u] != null) S.coins[u] = c; }); E.streak = Object.assign({}, E.snap.streak || {}); }
     goStep(S.step);
   }
+  /* ---------- players: set aside, bring back, rejoin on a new device, remove ---------- */
+  const setAway = (u, on) => { if (on) S.away[u] = 1; else delete S.away[u]; onInputs(); save(); render(); };
+  // Approve a rejoin: the new device takes over the old alias, emoji, coins, badges, streak and this round's answers.
+  async function transfer(oldU, newU) {
+    const p = players[oldU]; if (!p || players[newU]) return;
+    const swap = o => JSON.parse(JSON.stringify(o).split(oldU).join(newU));
+    S = swap(S); E = swap(E); delete S.away[newU];
+    E.order = Object.values(E.order || {}); E.pairs = Object.values(E.pairs || {}); E.unshown = Object.values(E.unshown || {});
+    save();
+    await B.set(rp(ROOM, `players/${newU}`), { name: p.name, emoji: p.emoji, joined: p.joined || B.now(), rejoined: B.now() });
+    const carry = Object.assign({}, inputs[oldU] || {}); delete carry.rejoin;
+    await B.set(rp(ROOM, `inputs/${newU}`), Object.keys(carry).length ? carry : null);
+    const priv = {}; if (E.qp[newU] != null) priv.qp = E.qp[newU];
+    E.pairs.forEach((pr, i) => { if (pr.a === newU || pr.b === newU) priv.qmine = i; });
+    Object.entries(E.opts || {}).forEach(([qi, opts]) => (Object.values(opts || {})).forEach(o => { if ((o.authors || []).includes(newU)) priv.own = qi + ":" + o.id; }));
+    if (Object.keys(priv).length) await B.update(rp(ROOM, `private/${newU}`), priv);
+    await B.set(rp(ROOM, `claims/names/${G.key(p.name)}`), newU); await B.set(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`), newU);
+    await B.remove(rp(ROOM, `players/${oldU}`)); await B.remove(rp(ROOM, `inputs/${oldU}`)); await B.remove(rp(ROOM, `private/${oldU}`));
+    G.toast(`${G.esc(p.emoji)} ${G.esc(p.name)} is back, with every coin.`);
+  }
+  async function removeForGood(u) {
+    const p = players[u]; if (!p) return;
+    await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); await B.remove(rp(ROOM, `players/${u}`));
+    delete S.coins[u]; delete S.away[u]; save();
+  }
+  const ago = t => { if (!t) return ""; const m = Math.round((B.now() - t) / 60000); return m < 1 ? "just now" : m + " min"; };
+
+  /* ---------- remote: the Stage tab (same browser) can drive the game; keyboard shortcuts work in both ---------- */
+  const remote = "BroadcastChannel" in window ? new BroadcastChannel("gto-remote-" + ROOM) : null;
+  const doCmd = c => { if (c === "next") next("manual"); else if (c === "back") back(); else if (c === "pause") togglePause(); else if (c === "ext") extend(); };
+  if (remote) {
+    remote.onmessage = e => { const d = e.data || {}; if (d.cmd) doCmd(d.cmd); if (d.tick) checkTimer(); };
+    setInterval(() => remote.postMessage({ hb: 1, label: nextLabel(), paused: !!S.paused, phase: S.phase }), 1500);
+  }
+  window.addEventListener("keydown", e => {
+    if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key === " " || e.key === "ArrowRight" ? "next" : e.key === "ArrowLeft" ? "back" : /^p$/i.test(e.key) ? "pause" : /^t$/i.test(e.key) ? "ext" : "";
+    if (k) { e.preventDefault(); doCmd(k); }
+  });
   function fx(type, id, lines) { S.fx = { type, id: id || "", lines: lines || null, at: B.now() }; save(); }
   const togglePause = () => { if (S.paused) { S.endsAt = B.now() + S.paused; S.paused = 0; } else if (S.endsAt) { S.paused = G.remain(S); S.endsAt = 0; } save(); render(); };
   const back = () => { if (S.phase === "teach" && S.view.i > 0) { S.view.i--; save(); render(); } };
   const extend = () => { if (S.paused) S.paused += 30000; else if (S.endsAt) { S.endsAt += 30000; S.dur += 30000; } save(); render(); };
-  setInterval(() => { if (S.endsAt && !S.paused && B.now() >= S.endsAt && ["quiz", "bluff-write", "bluff-vote", "majority", "quip", "wager"].includes(S.phase)) next(S.phase); const t = document.getElementById("htimer"); if (t) t.innerHTML = G.timerHTML(S); }, 500);
+  // Timer check. Also run on the Stage's once-a-second tick, so a background host tab can't delay a reveal.
+  function checkTimer() { if (S.endsAt && !S.paused && B.now() >= S.endsAt && ["quiz", "bluff-write", "bluff-vote", "majority", "quip", "wager"].includes(S.phase)) next(S.phase); }
+  setInterval(() => { checkTimer(); const t = document.getElementById("htimer"); if (t) t.innerHTML = G.timerHTML(S); }, 500);
 
   /* ---------- bot players (test rooms only), using the real multiplayer path ---------- */
   const bots = [];
@@ -225,7 +305,7 @@ window.GTO_HOST = async function runHost() {
     const name = BOTNAMES.find(n => !(claims.names || {})[G.key(n)]) || ("Bot " + i), emoji = C.emoji.slice().reverse().find(e => !(claims.emoji || {})[G.ekey(e)]);
     if (!(await cl.claim(rp(ROOM, `claims/names/${G.key(name)}`), uid)) || !emoji || !(await cl.claim(rp(ROOM, `claims/emoji/${G.ekey(emoji)}`), uid))) { cl.dispose(); return; }
     await cl.set(rp(ROOM, `players/${uid}`), { name, emoji, joined: cl.now(), bot: true });
-    const bot = { cl, uid, name, mine: {}, last: "", timers: [] }; bots.push(bot);
+    const bot = { cl, uid, name, mine: {}, last: "", timers: [], stop: cl.presence(rp(ROOM, `players/${uid}`)) }; bots.push(bot);
     cl.on(`rooms/${ROOM}/private/${uid}`, v => { bot.mine = v || {}; });
     cl.on(rp(ROOM, "state"), st => botAct(bot, st));
     render();
@@ -243,7 +323,7 @@ window.GTO_HOST = async function runHost() {
     if (st.phase === "wager") { const ms = G.rnd(800, 6000), c = st.coins?.[bot.uid] ?? G.START; w("hw", Math.floor(G.rnd(0, Math.max(0, c - G.FLOOR)) / 50) * 50, ms - 100); w("ha", Math.random() < .7 ? C.wager.answer : G.rnd(0, 3), ms); }
   }
   async function removeBots() {
-    for (const b of bots.splice(0)) { b.timers.forEach(clearTimeout); const p = players[b.uid]; if (p) { await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); } await B.remove(rp(ROOM, `players/${b.uid}`)); delete S.coins[b.uid]; b.cl.dispose(); }
+    for (const b of bots.splice(0)) { b.timers.forEach(clearTimeout); b.stop && b.stop(); const p = players[b.uid]; if (p) { await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); } await B.remove(rp(ROOM, `players/${b.uid}`)); delete S.coins[b.uid]; b.cl.dispose(); }
     // also clear any leftover bots from an earlier session of this host tab
     for (const [u, p] of Object.entries(players)) if (p.bot) { await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); await B.remove(rp(ROOM, `players/${u}`)); delete S.coins[u]; }
     save(); render();
@@ -256,23 +336,26 @@ window.GTO_HOST = async function runHost() {
   function openSeat(w, h, extra = "") { seat++; try { sessionStorage.setItem("gto-seat", seat); } catch (e) {} window.open(`${base}?room=${ROOM}${LOCALQ}&seat=${seat}${extra}`, "gto-seat-" + seat, `width=${w},height=${h}`); }
   function nextLabel() {
     const v = S.view;
-    return ({ lobby: "Start the game ▶", chapter: "Start the chapter ▶", teach: (v.i + 1 < v.of ? "Next slide ▶" : "Continue ▶"), quiz: "Reveal answer ▶", "quiz-reveal": (v.i + 1 < v.of ? "Next question ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End mission round ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: "Reveal next place ▶" })[S.phase] || "Next ▶";
+    return ({ lobby: "Start the game ▶", chapter: "Start the chapter ▶", teach: (v.i + 1 < v.of ? "Next slide ▶" : "Continue ▶"), quiz: "Reveal answer ▶", "quiz-reveal": (v.i + 1 < v.of ? "Next question ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End mission round ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: "Reveal next place ▶", standings: "Continue ▶" })[S.phase] || "Next ▶";
   }
   function render() {
     if (!ready) return;
     const st = C.script[S.step] || {}, ph = S.phase, qi = S.view.qi;
     const subs = ph === "bluff-write" ? active().map(u => ({ u, t: inp(u, "b" + qi) })).filter(x => x.t) : [];
     const struck = E.struck[qi] || {};
+    const reqs = Object.entries(inputs).filter(([u, x]) => x && x.rejoin && !players[u] && players[x.rejoin]);
+    const offN = active().filter(u => !online(u)).length, awayN = active().filter(u => online(u) && S.away[u]).length;
     const label = s => ({ lobby: "Lobby", chapter: `Chapter ${s.n}: ${s.title}`, teach: "  Teach: " + (C.teach[s.deck] || {}).title, quiz: "  " + (C.quiz[s.set] || {}).title, bluff: "Bluff " + ((s.q || 0) + 1), majority: "Majority Rules", missions: "Missions: " + (s.ids || []).map(id => G.mission(id).title).join(", "), quip: "Quip face-offs", wager: "The Last Score", podium: "Podium" })[s.t] + (s.opt ? " (optional)" : "");
     app.innerHTML = `<div class="ctl grid">
       <div class="row" style="justify-content:space-between"><h1 class="logo" style="font-size:32px">Host controls</h1><div class="row"><span class="pill ${TEST ? "testbadge" : ""}">${TEST ? "TEST ROOM" : "LIVE ROOM"}</span><span class="pill">Room <b class="disp" style="font-size:20px">${E_(ROOM)}</b></span><span class="pill"><i class="dot ${connected ? "on" : ""}"></i>${connected ? "Connected" : "Reconnecting…"}</span></div></div>
+      ${reqs.length ? `<div class="card grid rejoinreq" style="gap:8px"><b>🔁 Rejoin ${reqs.length === 1 ? "request" : "requests"}</b>${reqs.map(([u, x]) => { const p = players[x.rejoin]; return `<div class="row" style="justify-content:space-between"><span>A new device wants to continue as <b>${E_(p.emoji)} ${E_(p.name)}</b> <span class="dim">(${online(x.rejoin) ? "that player still looks online" : "offline " + ago(p.seen)})</span></span><span class="row"><button class="btn teal sm" data-approve="${E_(u)}">Approve</button><button class="btn ghost sm" data-decline="${E_(u)}">Decline</button></span></div>`; }).join("")}<div class="dim" style="font-size:13px">Approve only if that person asked in Zoom chat. Their coins, badges and answers move to the new device.</div></div>` : ""}
       <div class="card grid" style="gap:10px">
         <b>Invite players</b><div class="joinlink"><code>${E_(joinURL)}</code><button class="btn teal" id="cpy">Copy link</button></div>
-        <div class="dim" style="font-size:14px">Paste it in Zoom or Slack chat. Players open it on their own computer, pick an alias and play. Room code: <b>${E_(ROOM)}</b>.</div>
-        <div class="row"><a class="btn" href="${E_(stageURL)}" target="_blank" rel="noopener">Open Stage (optional) ↗</a><span class="dim" style="font-size:13px">Players see everything on their own screens; sharing the Stage is optional. Never share this tab.</span></div>
+        <div class="dim" style="font-size:14px">Paste it in Zoom chat. Players open it on their own computer, pick an alias and play. Room code: <b>${E_(ROOM)}</b>.</div>
+        <div class="row"><button class="btn go" id="stagewin">Open the Stage window ↗</button><span class="dim" style="font-size:14px;flex:1;min-width:260px">In Zoom, share <b>the Stage window</b>, not this one. Tick “Share sound” if you want the effects heard. The Stage has its own Next button, or use the keys: <b>→</b> or <b>Space</b> next · <b>←</b> back a slide · <b>P</b> pause · <b>T</b> +30 s.</span></div>
       </div>
       <div class="card grid" style="gap:12px">
-        <div class="row" style="justify-content:space-between"><b>Step ${S.step + 1} of ${C.script.length}: ${E_(label(st))} · <span class="dim">${E_(ph)}</span></b><span class="pill">${active().length} players</span></div>
+        <div class="row" style="justify-content:space-between"><b>Step ${S.step + 1} of ${C.script.length}: ${E_(label(st))} · <span class="dim">${E_(ph)}</span></b><span class="pill">${present().length} playing${offN ? ` · ${offN} offline` : ""}${awayN ? ` · ${awayN} set aside` : ""}</span></div>
         <div id="htimer">${G.timerHTML(S)}</div>
         <button class="btn go bigbtn" id="next">${nextLabel()}</button>
         <div class="row">${ph === "teach" ? `<button class="btn" id="back" ${S.view.i ? "" : "disabled"}>◀ Previous slide</button>` : ""}<button class="btn" id="pause">${S.paused ? "Resume" : "Pause"}</button><button class="btn" id="ext">+30 s</button><button class="btn" id="restart">↻ Restart this step</button><button class="btn ghost" id="skip">Skip step ⏭</button></div>
@@ -289,8 +372,10 @@ window.GTO_HOST = async function runHost() {
         <div class="row"><b>Preview effects:</b><button class="btn sm" data-fx="title:">Chapter title</button><button class="btn sm" data-fx="nice:">NICE!</button><button class="btn sm" data-fx="passed:">Mission passed</button></div>
         <div><b>Screens still needed</b> <span class="dim" style="font-size:13px">(next Hogwarts capture session)</span><ul class="dim" style="margin:6px 0 0;font-size:13px">${C.missing.map(x => `<li>${E_(x)}</li>`).join("")}</ul></div>
       </div></details>
-      <div class="card"><b>Players</b><table>${rankList().map((r, i) => `<tr><td>${i + 1}</td><td>${E_(r.emoji)} ${E_(r.name)}${players[r.u].bot ? ' <span class="dim">(bot)</span>' : ""}</td><td style="text-align:right">${G.coins(r.c)}</td><td style="text-align:right"><button class="btn ghost sm" data-kick="${E_(r.u)}">Remove</button></td></tr>`).join("") || '<tr><td class="dim">Nobody yet.</td></tr>'}</table></div>
-      <div class="row" style="justify-content:space-between"><span class="footnote">${E_(C.edition)} · Closing this tab pauses the game; reopen the host link in this browser to resume.</span><button class="btn ghost sm" id="end">End game &amp; close room</button></div></div>`;
+      <div class="card"><div class="row" style="justify-content:space-between"><b>Players</b><span class="dim" style="font-size:13px">Set aside: the game stops waiting for them; they keep their coins and count again as soon as they're back.</span></div><table>${rankList().map((r, i) => { const on = online(r.u), away = !!S.away[r.u], p = players[r.u];
+        return `<tr class="${on && !away ? "" : "off"}"><td>${i + 1}</td><td><i class="dot ${on ? "on" : ""}" title="${on ? "Online" : "Offline"}"></i> ${E_(r.emoji)} ${E_(r.name)}${p.bot ? ' <span class="dim">(bot)</span>' : ""}${!on ? ` <span class="dim">offline ${ago(p.seen)}</span>` : away ? ' <span class="dim">set aside</span>' : ""}</td><td style="text-align:right">${G.coins(r.c)}</td><td style="text-align:right;white-space:nowrap">${away ? `<button class="btn sm" data-back="${E_(r.u)}">Bring back</button>` : on ? `<button class="btn sm" data-away="${E_(r.u)}">Set aside</button>` : ""} <button class="btn ghost sm" data-kick="${E_(r.u)}" title="Deletes their coins">Remove</button></td></tr>`; }).join("") || '<tr><td class="dim">Nobody yet.</td></tr>'}</table>
+        <div class="dim" style="font-size:13px;margin-top:8px">Someone dropped out? Reopening the link in the same browser puts them straight back. On a different device they choose “Already playing? Rejoin” and you approve it here. Offline players are skipped automatically.</div></div>
+      <div class="row" style="justify-content:space-between"><span class="footnote">${E_(C.edition)} · Keep this tab open (it runs the game). If it closes, reopen the host link in this browser: the game picks up where it was.</span><button class="btn ghost sm" id="end">End game &amp; close room</button></div></div>`;
     const $ = id => document.getElementById(id);
     $("next").onclick = () => next("manual"); if ($("back")) $("back").onclick = back; $("pause").onclick = togglePause; $("ext").onclick = extend; $("skip").onclick = () => goStep(S.step + 1); $("restart").onclick = restartStep;
     $("go").onclick = () => goStep(Number($("jump").value));
@@ -305,7 +390,12 @@ window.GTO_HOST = async function runHost() {
     app.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { const [t, id] = b.dataset.fx.split(":"); fx(t, id, null); });
     app.querySelectorAll("[data-strike]").forEach(b => b.onclick = () => { const u = b.dataset.strike; E.struck[qi] = E.struck[qi] || {}; E.struck[qi][u] = !E.struck[qi][u]; save(); render(); });
     app.querySelectorAll("[data-qstrike]").forEach(b => b.onclick = () => B.set(rp(ROOM, `inputs/${b.dataset.qstrike}/qa`), null));
-    app.querySelectorAll("[data-kick]").forEach(b => b.onclick = async () => { const u = b.dataset.kick, p = players[u]; if (!p) return; await B.remove(rp(ROOM, `claims/names/${G.key(p.name)}`)); await B.remove(rp(ROOM, `claims/emoji/${G.ekey(p.emoji)}`)); await B.remove(rp(ROOM, `players/${u}`)); delete S.coins[u]; save(); });
+    app.querySelectorAll("[data-kick]").forEach(b => b.onclick = () => { const p = players[b.dataset.kick]; if (p && confirmBox(`Remove ${p.name} and delete their coins? To pause them instead, use Set aside.`)) removeForGood(b.dataset.kick); });
+    app.querySelectorAll("[data-away]").forEach(b => b.onclick = () => setAway(b.dataset.away, true));
+    app.querySelectorAll("[data-back]").forEach(b => b.onclick = () => setAway(b.dataset.back, false));
+    app.querySelectorAll("[data-approve]").forEach(b => b.onclick = () => { const u = b.dataset.approve, x = inputs[u]; if (x && x.rejoin) transfer(x.rejoin, u); });
+    app.querySelectorAll("[data-decline]").forEach(b => b.onclick = () => B.set(rp(ROOM, `inputs/${b.dataset.decline}/rejoin`), null));
+    $("stagewin").onclick = () => window.open(stageURL, "gto-stage-" + ROOM, "width=1440,height=900");
   }
   // In-page confirmation (browser confirm() is blocked in some embeds): click once to arm, again to confirm.
   let armed = 0; function confirmBox(msg) { if (Date.now() - armed < 4000) { armed = 0; return true; } armed = Date.now(); G.toast(G.esc(msg) + " Click again to confirm.", 4000); return false; }

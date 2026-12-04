@@ -109,7 +109,7 @@ G.dims = src => (C.dims || {})[src] || (/shots\/hd\//.test(src) ? [1600, 1000] :
 G.slideHTML = (deck, i) => {
   const E = G.esc, D = C.teach[deck], sl = D.slides[i] || {}, marks = sl.marks || [];
   const head = `<div class="row" style="gap:8px"><span class="pill">${E(D.title)} · ${i + 1} of ${D.slides.length}</span>${sl.tag ? `<span class="tag">${E(sl.tag)}</span>` : ""}</div>`;
-  if (!sl.img) return `<div class="tcard rise">${head}<h2 class="qbig">${E(sl.title)}</h2><p class="lede big">${E(sl.text)}</p></div>`;
+  if (!sl.img) return `<div class="tcard rise">${head}<h2 class="qbig">${E(sl.title)}</h2>${sl.text ? `<p class="lede big">${E(sl.text)}</p>` : ""}${sl.points ? `<ul class="tpoints">${sl.points.map((p, k) => `<li class="rise" style="animation-delay:${.2 + k * .25}s"><span>${E(p[0])}</span><div>${E(p[1])}</div></li>`).join("")}</ul>` : ""}</div>`;
   const [w, h] = G.dims(sl.img);
   return `<div class="teach rise"><div class="tleft"><div class="tshot" style="max-width:${Math.round(w * 1.25)}px"><img src="${E(sl.img)}" alt="Opus1 screen from the Hogwarts test school">${marks.map((m, k) => `<span class="mk" style="left:${m.x / w * 100}%;top:${m.y / h * 100}%;animation-delay:${.25 + k * .18}s">${m.n}</span>`).join("")}</div>${sl.nav ? G.navBoard("calendar") : ""}</div>
     <div class="tside">${head}<h2 class="qbig" style="font-size:clamp(24px,2.6vw,36px)">${E(sl.title)}</h2><p class="lede">${E(sl.text)}</p>
@@ -131,9 +131,9 @@ G.top5 = (S, players) => `<div class="lb">${Object.keys(players).map(u => ({ u, 
 const LET = "ABCD";
 G.renderMain = (S, players, o = {}) => {
   const v = S.view || {}, ph = S.phase, n = Object.keys(players).length, E = G.esc, P = !!o.player;
-  const count = (k, what) => P ? "" : `<div class="dim" style="margin-top:10px">${k || 0} of ${n} ${what}</div>`;
+  const count = (k, what) => P ? "" : `<div class="count"><b class="disp">${k || 0}</b> of ${v.tot ?? n} ${what}</div>`;
   if (ph === "lobby") return `<div class="lobbygrid"><div class="grid" style="gap:18px"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="lede">${E(C.edition)}</p>
-    <div class="crew">${Object.values(players).map(p => `<span class="p"><b>${E(p.emoji)}</b>${E(p.name)}</span>`).join("") || '<span class="dim">The streets are quiet…</span>'}</div></div>
+    <div class="crew">${Object.values(players).map(p => `<span class="p ${p.on === false ? "off" : ""}"><b>${E(p.emoji)}</b>${E(p.name)}</span>`).join("") || '<span class="dim">The streets are quiet…</span>'}</div></div>
     ${o.joinBox || ""}</div>`;
   if (ph === "chapter") return `<div class="split2"><div>${G.navBoard(v.area, S.unlocked || {})}</div><div class="grid" style="gap:14px;align-content:start">
     <div class="tc-k">Chapter ${E(v.n)}</div><h2 class="qbig">${E(v.title)}</h2><p class="lede"><b>By the end:</b> ${E(v.goal)}</p>
@@ -168,7 +168,15 @@ G.renderMain = (S, players, o = {}) => {
     const tot = Math.max(1, v.total || n);
     return `<div class="split2"><div>${G.navBoard(v.area, S.unlocked || {})}</div><div class="grid" style="gap:14px;align-content:start"><div class="pill" style="justify-self:start">${v.guided ? "Guided practice" : "Mission"} · self-paced on your own screen</div>
       ${(v.ids || []).map(id => { const m = G.mission(id), d = (v.done || {})[id] || 0, p = (v.prog || {})[id] || 0; return `<div><div class="row" style="justify-content:space-between;font-weight:800;font-size:19px"><span>${E(m.title)}</span><span class="disp">${d} / ${tot}</span></div><div class="timer" style="height:16px;margin-top:6px"><i style="width:${d / tot * 100}%"></i></div><div class="dim" style="font-size:13px;margin-top:4px">${p} in progress · ${m.steps.length} steps</div></div>`; }).join("")}
+      ${P ? "" : `<div class="crew small">${Object.entries(players).map(([u, p]) => { const w = (v.who || {})[u], m = G.mission((v.ids || [])[0]); return `<span class="p ${w === "d" ? "done" : ""} ${p.on === false ? "off" : ""}"><b>${E(p.emoji)}</b>${E(p.name)}<i>${w === "d" ? "✅" : w != null ? `${w + 1}/${m.steps.length}` : "…"}</i></span>`; }).join("")}</div>`}
       <p class="dim">Take your time. Your host moves on when the crew is done.</p></div></div>`;
+  }
+  if (ph === "standings") {
+    const rows = v.rows || [], st = S.streak || {}, top = rows.slice(0, 6), climb = rows.find(r => r.u === v.climb), hot = Object.entries(st).sort((a, b) => b[1] - a[1]).filter(([u]) => players[u]).slice(0, 3);
+    return `<div class="standings"><div class="grid" style="gap:10px;align-content:start"><div class="tc-k">Standings</div><div class="lb big">${top.map((r, i) => `<div class="r rise" style="animation-delay:${i * .08}s"><span class="disp">${i + 1}</span><b>${E(r.emoji)}</b><span>${E(r.name)}${st[r.u] >= 2 ? ` <span class="fire">🔥${st[r.u]}</span>` : ""}</span><span class="mv ${r.move > 0 ? "up" : r.move < 0 ? "dn" : ""}">${r.move > 0 ? "▲" + r.move : r.move < 0 ? "▼" + -r.move : ""}</span>${G.coins(r.c)}</div>`).join("") || '<span class="dim">No crew yet.</span>'}</div>${rows.length > top.length ? `<div class="dim">…and ${rows.length - top.length} more chasing.</div>` : ""}</div>
+      <div class="grid" style="gap:14px;align-content:start">${climb ? `<div class="card hilite"><div class="tc-k">Biggest climber</div><div class="hl-big">${E(climb.emoji)} ${E(climb.name)}</div><div class="dim">▲ ${climb.move} ${climb.move === 1 ? "place" : "places"} · +${G.fmt(climb.gain)} this round</div></div>` : ""}
+      ${hot.length ? `<div class="card hilite"><div class="tc-k">On a streak</div>${hot.map(([u, k]) => `<div class="hl-mid">${E(players[u].emoji)} ${E(players[u].name)} <span class="fire">🔥 ${k} in a row</span></div>`).join("")}</div>` : ""}
+      ${v.next ? `<div class="card"><div class="tc-k">Up next</div><div class="hl-mid">${E(v.next)}</div></div>` : ""}</div></div>`;
   }
   if (ph === "quip" || ph === "quip-result") {
     const res = ph === "quip-result", pick = P && !res && !o.locked;
