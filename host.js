@@ -263,7 +263,7 @@ window.GTO_HOST = async function runHost() {
     const st = C.script[S.step] || {}, ph = S.phase, qi = S.view.qi;
     const subs = ph === "bluff-write" ? active().map(u => ({ u, t: inp(u, "b" + qi) })).filter(x => x.t) : [];
     const struck = E.struck[qi] || {};
-    const label = s => ({ lobby: "Lobby", chapter: `Chapter ${s.n}: ${s.title}`, teach: "  Teach: " + (C.teach[s.deck] || {}).title, quiz: "  Check: " + (C.quiz[s.set] || {}).title, bluff: "Bluff " + ((s.q || 0) + 1), majority: "Majority Rules", missions: "Missions: " + (s.ids || []).map(id => G.mission(id).title).join(", "), quip: "Quip face-offs", wager: "The Last Score", podium: "Podium" })[s.t] + (s.opt ? " (optional)" : "");
+    const label = s => ({ lobby: "Lobby", chapter: `Chapter ${s.n}: ${s.title}`, teach: "  Teach: " + (C.teach[s.deck] || {}).title, quiz: "  " + (C.quiz[s.set] || {}).title, bluff: "Bluff " + ((s.q || 0) + 1), majority: "Majority Rules", missions: "Missions: " + (s.ids || []).map(id => G.mission(id).title).join(", "), quip: "Quip face-offs", wager: "The Last Score", podium: "Podium" })[s.t] + (s.opt ? " (optional)" : "");
     app.innerHTML = `<div class="ctl grid">
       <div class="row" style="justify-content:space-between"><h1 class="logo" style="font-size:32px">Host controls</h1><div class="row"><span class="pill ${TEST ? "testbadge" : ""}">${TEST ? "TEST ROOM" : "LIVE ROOM"}</span><span class="pill">Room <b class="disp" style="font-size:20px">${E_(ROOM)}</b></span><span class="pill"><i class="dot ${connected ? "on" : ""}"></i>${connected ? "Connected" : "Reconnecting…"}</span></div></div>
       <div class="card grid" style="gap:10px">
