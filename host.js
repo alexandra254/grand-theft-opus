@@ -56,6 +56,8 @@ window.GTO_HOST = async function runHost() {
   /* ---------- running order ---------- */
   function goStep(i) {
     if (i < 0 || i >= C.script.length) return;
+    // Coins as they stood when this step began, so "Restart this step" can roll back its awards instead of paying twice.
+    if (!E.snap || E.snap.step !== i) E.snap = { step: i, coins: Object.assign({}, S.coins) };
     S.step = i; clearTimer(); const s = C.script[i]; S.fx = null;
     if (s.t === "lobby") { S.phase = "lobby"; S.view = {}; }
     if (s.t === "chapter") {
@@ -205,6 +207,7 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "missions") Object.keys(E.awarded).forEach(k => { if (s.ids.some(id => k.endsWith("|" + id))) delete E.awarded[k]; });
     if (s.t === "bluff") { delete E.truthHit[s.q]; delete E.struck[s.q]; }
     if (s.t === "chapter" && E.crates) delete E.crates[s.n];
+    if (E.snap && E.snap.step === S.step) Object.entries(E.snap.coins).forEach(([u, c]) => { if (S.coins[u] != null) S.coins[u] = c; });
     goStep(S.step);
   }
   function fx(type, id, lines) { S.fx = { type, id: id || "", lines: lines || null, at: B.now() }; save(); }
