@@ -105,8 +105,7 @@ G.navBoard = (area, visited = {}, inner = "") => {
 };
 
 /* ---------- teaching slides: real screen + numbered callouts that match the list ---------- */
-const DIMS = { "shots/dash-credits.jpg": [750, 255] };
-G.dims = src => DIMS[src] || [800, 500];
+G.dims = src => (C.dims || {})[src] || (/shots\/hd\//.test(src) ? [1600, 1000] : src === "shots/dash-credits.jpg" ? [750, 255] : [800, 500]);
 G.slideHTML = (deck, i) => {
   const E = G.esc, D = C.teach[deck], sl = D.slides[i] || {}, marks = sl.marks || [];
   const head = `<div class="row" style="gap:8px"><span class="pill">${E(D.title)} · ${i + 1} of ${D.slides.length}</span>${sl.tag ? `<span class="tag">${E(sl.tag)}</span>` : ""}</div>`;
@@ -142,11 +141,13 @@ G.renderMain = (S, players, o = {}) => {
   if (ph === "teach") return G.slideHTML(v.deck, v.i || 0);
   if (ph === "quiz" || ph === "quiz-reveal") {
     const rev = ph === "quiz-reveal", it = G.quizItem(v), Q = C.quiz[v.set], ord = v.order || (it.options || []).map((_, i) => i), mine = o.mine, open = P && !rev && mine == null;
-    return `<div class="row" style="gap:8px"><span class="pill">${E(Q.title)} · ${(v.i || 0) + 1} of ${v.of}</span><span class="pill ${it.kind === "scenario" ? "scen" : ""}">${it.kind === "scenario" ? "Scenario" : "Quick check"}</span></div>
+    const hdr = `<div class="row" style="gap:8px"><span class="pill">${E(Q.title)} · ${(v.i || 0) + 1} of ${v.of}</span><span class="pill ${it.kind === "scenario" ? "scen" : ""}">${it.kind === "scenario" ? "Scenario" : "Quick check"}</span></div>`;
+    const pic = it.img ? `<figure class="qpic"><img src="${E(it.img)}" alt="Opus1 screen from the Hogwarts test school" data-zoomable><figcaption class="dim">Click the screen to enlarge it</figcaption></figure>` : "";
+    return `${it.img ? `<div class="qsplit">${pic}<div>` : ""}${hdr}
       <h2 class="qbig q2">${E(it.prompt)}</h2>
       <div class="qopts">${ord.map((k, j) => { const cls = rev ? (k === it.a ? "truth" : mine == k ? "wrongpick" : "gone") : mine == k ? "on" : ""; const inner = `<span class="ql">${LET[j]}</span><span class="qt">${E(it.options[k])}</span>${rev ? `<span class="qc">${(v.counts || [])[k] || 0}</span>` : ""}`;
         return open ? `<button class="qo" data-qa="${k}">${inner}</button>` : `<div class="qo ${cls}">${inner}</div>`; }).join("")}</div>
-      ${rev ? `<div class="why rise"><b>Why:</b> ${E(it.why)}${it.reply ? `<div class="reply"><span class="dim">What you could say</span>${E(it.reply)}</div>` : ""}</div>` : count(v.n, "answered")}`;
+      ${rev ? `<div class="why rise"><b>Why:</b> ${E(it.why)}${it.reply ? `<div class="reply"><span class="dim">What you could say</span>${E(it.reply)}</div>` : ""}</div>` : count(v.n, "answered")}${it.img ? "</div></div>" : ""}`;
   }
   if (ph === "bluff-write") return `<div class="pill" style="justify-self:start">The Great Opus Bluff · write a convincing fake</div><h2 class="qbig">${E(v.q)}</h2><div class="row" style="font-size:22px"><b class="disp" style="font-size:40px;color:var(--teal)">${v.n || 0}</b><span class="dim">of ${n} fakes in</span></div>`;
   if (ph === "bluff-vote" || ph === "bluff-reveal") {
@@ -193,6 +194,7 @@ G.renderMain = (S, players, o = {}) => {
 };
 // Plays the shared animations (dice, bars) after renderMain output is in the page.
 G.afterMain = (root, S, changed) => {
+  root.querySelectorAll("[data-zoomable], .tshot img").forEach(img => img.onclick = () => { const o = document.createElement("div"); o.className = "zoomov"; o.innerHTML = `<img src="${img.getAttribute("src")}" alt=""><span class="dim">Click anywhere to close</span>`; o.onclick = () => o.remove(); document.body.appendChild(o); });
   requestAnimationFrame(() => root.querySelectorAll("[data-w]").forEach(i => i.style.width = i.dataset.w + "%"));
   const d = root.querySelector("[data-dice]"), c = root.querySelector("[data-crate]"), face = () => ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][Number(d.dataset.dice) - 1] || "🎲";
   if (d && changed) { d.classList.add("roll"); if (c) c.style.visibility = "hidden"; G.sfx.dice(); setTimeout(() => { d.classList.remove("roll"); d.textContent = face(); if (c) c.style.visibility = ""; G.sfx.coin(); }, 1300); }

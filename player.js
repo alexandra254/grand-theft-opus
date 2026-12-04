@@ -205,6 +205,7 @@ window.GTO_PLAYER = async function () {
       ${M.danger ? dangerHTML(M.danger) : ""}
       <div class="nice" id="mnice" hidden>NICE!</div>`;
     bindMission(); if (s.img) fitImage();
+    const nx = m.steps[M.step + 1]; if (nx && nx.img) { const pre = new Image(); pre.src = nx.img; } // next screen ready for the transition
   }
   function dangerHTML(w) { return `<div class="danger"><div class="dbox"><div class="row" style="gap:14px;align-items:center">${G.portrait("opus", 56)}<div><b>Opus McOpusface</b><p style="margin:4px 0 0;font-size:18px">“${E_(w.danger.line)}”</p></div></div><p class="dim">This one has real consequences in Opus1. Sure?</p><div class="row"><button class="btn teal" id="dback">Back off</button><button class="btn" id="dgo">Do it anyway (see what happens)</button></div></div></div>`; }
   const place = (el, b, nw, nh) => Object.assign(el.style, { left: b[0] / nw * 100 + "%", top: b[1] / nh * 100 + "%", width: (b[2] - b[0]) / nw * 100 + "%", height: (b[3] - b[1]) / nh * 100 + "%" });
@@ -212,7 +213,7 @@ window.GTO_PLAYER = async function () {
     const img = document.getElementById("mimg"), stage = document.getElementById("mstage"); if (!img || !stage) return;
     const apply = () => {
       // Never stretch past 1.25× the capture's real size (until high-resolution captures exist); zoom is the player's choice.
-      const nw = img.naturalWidth || 800, nh = img.naturalHeight || 500, fit = Math.min((stage.clientWidth - 8) / nw, (stage.clientHeight - 8) / nh, 1.25);
+      const cs = getComputedStyle(stage), ph = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), nw = img.naturalWidth || 800, nh = img.naturalHeight || 500, fit = Math.min((stage.clientWidth - 8) / nw, (stage.clientHeight - ph - 4) / nh, 1.25);
       img.style.width = Math.round(nw * fit * M.zoom) + "px";
       const hl = document.getElementById("mhl"), t = M.m.steps[M.step].target; if (hl && t) place(hl, t, nw, nh);
     };

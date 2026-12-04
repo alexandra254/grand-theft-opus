@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/theme.css?v=e3-12031">
+<link rel="stylesheet" href="assets/theme.css?v=e3c-1203">
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;min-height:100%}
@@ -195,9 +195,9 @@ details summary{cursor:pointer}
 .nb-i{padding:7px 10px;border-radius:8px;font-size:15px;color:#e9e4f5}.nb-i:first-of-type{background:#ffffff10}
 .nb-note{margin:10px 4px 0;font-size:12px;color:var(--dim)}
 .nb-city{padding:16px}
-.teach{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(280px,1fr);gap:22px;align-items:start}.tleft{display:grid;gap:16px}
+.teach{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}.teach .tleft{justify-items:start}.teach .tshot{width:fit-content;max-width:100%!important}.teach .tshot img{width:auto;max-width:100%;max-height:62vh}.teach .tside{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}.teach .tside>.row,.teach .tside>h2{grid-column:1}.teach .tside>.lede{grid-column:1}.teach .tside>.mlist{grid-column:2;grid-row:1/span 4}.tside .lede{font-size:17px;line-height:1.45}.tside .mlist li{font-size:15px}.tleft{display:grid;gap:16px}
 .tshot{position:relative;width:100%;justify-self:center}.tshot img{width:100%;display:block;border-radius:12px;box-shadow:0 12px 40px #0008;border:1px solid var(--line)}
-.mk{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:var(--gold);color:#1a1030;font:800 16px Inter;display:grid;place-items:center;box-shadow:0 0 0 3px #1a1030,0 0 0 6px #ffc83a88;animation:pop .45s both}
+.mk{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:var(--gold);color:#1a1030;font:800 16px Inter;display:grid;place-items:center;box-shadow:0 0 0 3px #1a1030,0 0 0 6px #ffc83a88;animation:pop .45s both}
 .mk.s{position:static;transform:none;flex:none;width:26px;height:26px;font-size:14px;box-shadow:none;animation:none}
 @keyframes pop{0%{transform:translate(-50%,-50%) scale(0)}70%{transform:translate(-50%,-50%) scale(1.25)}100%{transform:translate(-50%,-50%) scale(1)}}
 .tside{display:grid;gap:12px;align-content:start}
@@ -226,17 +226,21 @@ button.qo{cursor:pointer}button.qo:hover{transform:translateY(-2px);border-color
 @keyframes nice{0%{transform:translate(-50%,-50%) rotate(-6deg) scale(.2);opacity:0}25%{transform:translate(-50%,-50%) rotate(-6deg) scale(1.15);opacity:1}80%{opacity:1}100%{transform:translate(-50%,-50%) rotate(-6deg) scale(1);opacity:0}}
 .cine.nicefx{background:transparent;pointer-events:none}
 @media (max-width:1000px){.teach{grid-template-columns:1fr}.nb-body{grid-template-columns:52px 1fr}}
+.qsplit{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);gap:22px;align-items:start}.qsplit .qopts{grid-template-columns:1fr}.qsplit .qbig.q2{font-size:clamp(20px,1.9vw,27px)}
+.qpic{margin:0}.qpic img{width:100%;border-radius:12px;border:1px solid var(--line);box-shadow:0 10px 30px #0008;cursor:zoom-in}.qpic figcaption{font-size:13px;margin-top:6px}
+.tshot img{cursor:zoom-in}
+.zoomov{position:fixed;inset:0;z-index:90;background:#0b0716f2;display:grid;place-items:center;gap:8px;padding:20px;cursor:zoom-out}.zoomov img{max-width:100%;max-height:calc(100vh - 60px);border-radius:10px}
 </style>
 </head>
 <body>
 <div id="app"><div class="wrap"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="dim">Loading…</p></div></div>
-<script src="config.js?v=e3-12031"></script>
-<script src="content.js?v=e3-12031"></script>
-<script src="backend.js?v=e3-12031"></script>
+<script src="config.js?v=e3c-1203"></script>
+<script src="content.js?v=e3c-1203"></script>
+<script src="backend.js?v=e3c-1203"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-<script src="core.js?v=e3-12031"></script>
-<script src="host.js?v=e3-12031"></script>
-<script src="player.js?v=e3-12031"></script>
-<script src="app.js?v=e3-12031"></script>
+<script src="core.js?v=e3c-1203"></script>
+<script src="host.js?v=e3c-1203"></script>
+<script src="player.js?v=e3c-1203"></script>
+<script src="app.js?v=e3c-1203"></script>
 </body>
 </html>
