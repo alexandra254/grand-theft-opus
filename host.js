@@ -280,8 +280,11 @@ window.GTO_HOST = async function runHost() {
   const remote = "BroadcastChannel" in window ? new BroadcastChannel("gto-remote-" + ROOM) : null;
   const doCmd = c => { if (c === "next") next("manual"); else if (c === "back") back(); else if (c === "pause") togglePause(); else if (c === "ext") extend(); };
   if (remote) {
-    remote.onmessage = e => { const d = e.data || {}; if (d.cmd) doCmd(d.cmd); if (d.tick) checkTimer(); };
-    setInterval(() => remote.postMessage({ hb: 1, label: nextLabel(), paused: !!S.paused, phase: S.phase }), 1500);
+    // Chrome slows timers in background tabs (to once a minute after a while), so the host answers each of the Stage's
+    // ticks directly: message events aren't slowed. The interval is only a backup.
+    const hb = () => remote.postMessage({ hb: 1, label: nextLabel(), paused: !!S.paused, phase: S.phase });
+    remote.onmessage = e => { const d = e.data || {}; if (d.cmd) { doCmd(d.cmd); hb(); } if (d.tick) { checkTimer(); hb(); } };
+    setInterval(hb, 1500);
   }
   window.addEventListener("keydown", e => {
     if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "") || e.metaKey || e.ctrlKey || e.altKey) return;
