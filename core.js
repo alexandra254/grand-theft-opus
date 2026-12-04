@@ -198,6 +198,16 @@ G.renderMain = (S, players, o = {}) => {
       <div class="row" style="justify-content:center;align-items:flex-end;gap:16px;margin:18px 0">${[1, 0, 2].map(i => r[i] && rev >= 3 - i ? `<div class="card rise" style="text-align:center;min-width:170px;${i === 0 ? "transform:scale(1.12);border-color:var(--gold)" : ""}"><div style="font-size:52px">${E(r[i].emoji)}</div><b style="font-size:20px">${E(r[i].name)}</b><div>${G.coins(r[i].c)}</div><div class="disp" style="font-size:38px;color:${["var(--gold)", "#d6d6e0", "#e09a5a"][i]}">${i + 1}${["st", "nd", "rd"][i]}</div></div>` : r[i] ? `<div class="card" style="min-width:170px;text-align:center;opacity:.35"><div style="font-size:52px">❔</div><div class="disp" style="font-size:38px">${i + 1}</div></div>` : "").join("")}</div>
       ${rev === 0 ? `<div class="lb" style="max-width:620px;margin:0 auto">${r.slice(3).map((x, i) => `<div class="r rise" style="animation-delay:${i * .07}s"><span class="disp">${i + 4}</span><b>${E(x.emoji)}</b><span>${E(x.name)}</span>${G.coins(x.c)}</div>`).join("")}</div>` : ""}`;
   }
+  if (ph === "finale") {
+    const F = C.finale, ch = v.champ;
+    return `<div class="finale"><div class="confetti" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="left:${(i * 2.77) % 100}%;animation-delay:${(i % 9) * .35}s;background:${["#ffc83a", "#24e3c8", "#ff5c9f", "#a78bfa", "#3ee08f"][i % 5]}"></i>`).join("")}</div>
+      <div class="grid" style="gap:16px;align-content:start"><div class="tc-k">Mission complete</div><h2 class="qbig fin-t">${E(F.title)}</h2>
+        ${ch ? `<div class="card hilite champ"><div class="tc-k">Champion</div><div class="hl-big">${E(ch.emoji)} ${E(ch.name)}</div><div>${G.coins(ch.c)}</div></div>` : ""}
+        <div class="awards">${(v.awards || []).map(a => `<div class="card"><div class="tc-k">${E(a.t)}</div><div class="hl-mid">${E(a.emoji)} ${E(a.name)}</div><div class="dim">${E(a.d)}</div></div>`).join("")}</div>
+        <div class="row" style="gap:14px;align-items:center">${G.portrait("opus", 56)}<p class="lede" style="margin:0"><b>Opus McOpusface:</b> “${E(F.line)}”</p></div></div>
+      <div class="grid" style="gap:12px;align-content:start"><div class="tc-k">What you can do now</div><ul class="tpoints">${F.takeaways.map((t, k) => `<li class="rise" style="animation-delay:${.4 + k * .2}s"><span>${E(t[0])}</span><div>${E(t[1])}</div></li>`).join("")}</ul>
+        <div class="dim">${v.crew || 0} crew · ${v.missions || 0} missions passed · Thanks for playing Grand Theft Opus.</div></div></div>`;
+  }
   return `<div class="dim">Waiting for the host…</div>`;
 };
 // Plays the shared animations (dice, bars) after renderMain output is in the page.
@@ -213,6 +223,7 @@ G.phaseFx = (S, prevKey, key) => {
   if (prevKey == null || prevKey === key) return;
   const v = S.view || {};
   if (S.phase === "chapter") G.titleCard("Chapter " + v.n, v.title, "", 2200);
+  else if (S.phase === "finale") { G.sfx.passed(); G.titleCard("Mission complete", C.finale.title, v.champ ? `Champion: ${v.champ.emoji} ${v.champ.name}` : "", 3600); }
   else if (S.phase.endsWith("reveal") || S.phase === "learn") G.sfx.reveal();
 };
 // Host-triggered previews: S.fx = {type, id, at}

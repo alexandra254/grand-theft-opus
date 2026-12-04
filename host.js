@@ -72,7 +72,7 @@ window.GTO_HOST = async function runHost() {
   function goStep(i) {
     if (i < 0 || i >= C.script.length) return;
     // Coins as they stood when this step began, so "Restart this step" can roll back its awards instead of paying twice.
-    if (!E.snap || E.snap.step !== i) E.snap = { step: i, coins: Object.assign({}, S.coins), streak: Object.assign({}, E.streak) };
+    if (!E.snap || E.snap.step !== i) E.snap = { step: i, coins: Object.assign({}, S.coins), streak: Object.assign({}, E.streak), stats: JSON.parse(JSON.stringify(E.stats || {})) };
     S.step = i; clearTimer(); const s = C.script[i]; S.fx = null;
     if (s.t === "lobby") { S.phase = "lobby"; S.view = {}; }
     if (s.t === "chapter" || s.t === "wager") E.chapSnap = Object.assign({}, S.coins); // standings measure the climb from here
@@ -91,6 +91,7 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "quip") { buildPairs(); if (!E.pairs.length) return goStep(i + 1); startPair(0); }
     if (s.t === "wager") { S.phase = "wager-bonus"; const ranked = active().sort((a, b) => (S.coins[a] || 0) - (S.coins[b] || 0)), lucky = ranked.slice(0, Math.floor(ranked.length / 3)); lucky.forEach(u => add(u, G.rnd(2, 6) * 50, "Getaway car bonus")); S.view = { n: lucky.length }; }
     if (s.t === "podium") { S.phase = "podium"; S.view = { rev: 0, rank: rankList() }; }
+    if (s.t === "finale") { S.phase = "finale"; S.view = finaleView(); }
     flush(); save(); render();
   }
   // Checks (30 s) and scenarios (60 s). Options are shuffled per question; accuracy matters far more than speed.
@@ -103,9 +104,10 @@ window.GTO_HOST = async function runHost() {
   function scoreQuiz() {
     const v = S.view, it = G.quizItem(v), f = qf(v), counts = it.options.map(() => 0), lim = Math.max(1, S.dur || 30000);
     // Streak: 3 right in a row +25, 4 +50, 5+ +75. A miss resets it; being offline or set aside doesn't.
-    const here = new Set(present());
-    active().forEach(u => { const a = inp(u, f); if (a == null) { if (here.has(u)) { E.streak[u] = 0; note(u, 0, "No answer this time. Read the why."); } return; } counts[a] = (counts[a] || 0) + 1;
-      if (Number(a) === it.a) { const dt = (E.rt[u] || B.now()) - v.start, k = E.streak[u] = (E.streak[u] || 0) + 1, bonus = k >= 3 ? 25 * Math.min(3, k - 2) : 0;
+    const here = new Set(present()); E.stats = E.stats || {};
+    const stat = u => (E.stats[u] = E.stats[u] || { right: 0, asked: 0, best: 0 });
+    active().forEach(u => { const a = inp(u, f); if (a != null || here.has(u)) stat(u).asked++; if (a == null) { if (here.has(u)) { E.streak[u] = 0; note(u, 0, "No answer this time. Read the why."); } return; } counts[a] = (counts[a] || 0) + 1;
+      if (Number(a) === it.a) { const dt = (E.rt[u] || B.now()) - v.start, k = E.streak[u] = (E.streak[u] || 0) + 1, sx = stat(u); sx.right++; sx.best = Math.max(sx.best, k); const bonus = k >= 3 ? 25 * Math.min(3, k - 2) : 0;
         add(u, 150 + Math.max(0, Math.round(20 * (1 - dt / lim))) + bonus, bonus ? `Right answer · 🔥 ${k} in a row (+${bonus})` : "Right answer"); }
       else { E.streak[u] = 0; note(u, 0, "Not this time. Read the why."); } });
     S.streak = Object.fromEntries(Object.entries(E.streak).filter(([, k]) => k >= 2));
@@ -191,6 +193,21 @@ window.GTO_HOST = async function runHost() {
     S.view = { counts, answer: W.answer };
   }
 
+  // The ending: champion, three crew awards and everyone's own numbers (shown only to them).
+  function finaleView() {
+    const rank = rankList(), st = E.stats || {}, name = u => players[u] ? { u, name: players[u].name, emoji: players[u].emoji } : null;
+    // Awards go to different people where possible (the champion already has the spotlight).
+    const used = new Set(rank[0] ? [rank[0].u] : []), pick = list => { const u = list.find(x => !used.has(x)) || list[0]; if (u) used.add(u); return u; };
+    const sharp = pick(active().filter(u => (st[u] || {}).asked >= 3 && st[u].right / st[u].asked >= .6).sort((a, b) => (st[b].right / st[b].asked) - (st[a].right / st[a].asked) || st[b].right - st[a].right));
+    const streak = pick(active().filter(u => (st[u] || {}).best >= 3).sort((a, b) => st[b].best - st[a].best));
+    const ru = pick(active().filter(u => Object.keys((S.badges || {})[u] || {}).length >= 2).sort((a, b) => Object.keys(S.badges[b]).length - Object.keys(S.badges[a]).length)), runner = ru ? { u: ru, n: Object.keys(S.badges[ru]).length } : null;
+    const awards = [];
+    if (sharp) awards.push(Object.assign(name(sharp), { t: "Sharpshooter", d: `${st[sharp].right} of ${st[sharp].asked} right` }));
+    if (streak) awards.push(Object.assign(name(streak), { t: "Hot streak", d: `${st[streak].best} right in a row` }));
+    if (runner && runner.n) awards.push(Object.assign(name(runner.u), { t: "Getaway driver", d: `${runner.n} of ${C.missions.length} missions passed` }));
+    const me = {}; active().forEach((u, i) => { const s = st[u] || {}; me[u] = { right: s.right || 0, asked: s.asked || 0, best: s.best || 0 }; });
+    return { champ: rank[0] ? { u: rank[0].u, name: rank[0].name, emoji: rank[0].emoji, c: rank[0].c } : null, awards, me, crew: rank.length, missions: active().reduce((n, u) => n + Object.keys((S.badges || {})[u] || {}).length, 0) };
+  }
   // Standings between rounds: top of the table, who climbed, who's on a streak, and what's next.
   function toStandings() {
     const before = E.chapSnap || (E.snap && E.snap.coins) || {}, rk = list => list.map(r => r.u);
@@ -218,7 +235,8 @@ window.GTO_HOST = async function runHost() {
     else if (ph === "quip-result") { if (S.view.i + 1 < E.pairs.length) startPair(S.view.i + 1); else return advance(); }
     else if (ph === "wager-bonus") { S.phase = "wager"; S.view = { n: 0 }; setTimer(40); }
     else if (ph === "wager") { scoreWager(); S.phase = "wager-reveal"; clearTimer(); }
-    else if (ph === "podium") S.view.rev = Math.min((S.view.rev || 0) + 1, 4);
+    else if (ph === "podium") { if ((S.view.rev || 0) < 3) S.view.rev = (S.view.rev || 0) + 1; else return goStep(S.step + 1); }
+    else if (ph === "finale") return;
     else return advance();
     flush(); save(); render();
   }
@@ -246,7 +264,7 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "missions") Object.keys(E.awarded).forEach(k => { if (s.ids.some(id => k.endsWith("|" + id))) delete E.awarded[k]; });
     if (s.t === "bluff") { delete E.truthHit[s.q]; delete E.struck[s.q]; }
     if (s.t === "chapter" && E.crates) delete E.crates[s.n];
-    if (E.snap && E.snap.step === S.step) { Object.entries(E.snap.coins).forEach(([u, c]) => { if (S.coins[u] != null) S.coins[u] = c; }); E.streak = Object.assign({}, E.snap.streak || {}); }
+    if (E.snap && E.snap.step === S.step) { Object.entries(E.snap.coins).forEach(([u, c]) => { if (S.coins[u] != null) S.coins[u] = c; }); E.streak = Object.assign({}, E.snap.streak || {}); E.stats = JSON.parse(JSON.stringify(E.snap.stats || {})); }
     goStep(S.step);
   }
   /* ---------- players: set aside, bring back, rejoin on a new device, remove ---------- */
@@ -339,7 +357,7 @@ window.GTO_HOST = async function runHost() {
   function openSeat(w, h, extra = "") { seat++; try { sessionStorage.setItem("gto-seat", seat); } catch (e) {} window.open(`${base}?room=${ROOM}${LOCALQ}&seat=${seat}${extra}`, "gto-seat-" + seat, `width=${w},height=${h}`); }
   function nextLabel() {
     const v = S.view;
-    return ({ lobby: "Start the game ▶", chapter: "Start the chapter ▶", teach: (v.i + 1 < v.of ? "Next slide ▶" : "Continue ▶"), quiz: "Reveal answer ▶", "quiz-reveal": (v.i + 1 < v.of ? "Next question ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End mission round ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: "Reveal next place ▶", standings: "Continue ▶" })[S.phase] || "Next ▶";
+    return ({ lobby: "Start the game ▶", chapter: "Start the chapter ▶", teach: (v.i + 1 < v.of ? "Next slide ▶" : "Continue ▶"), quiz: "Reveal answer ▶", "quiz-reveal": (v.i + 1 < v.of ? "Next question ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End mission round ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: ((v.rev || 0) < 3 ? "Reveal next place ▶" : "Roll the credits ▶"), standings: "Continue ▶", finale: "🎬 That's a wrap" })[S.phase] || "Next ▶";
   }
   function render() {
     if (!ready) return;
@@ -348,7 +366,7 @@ window.GTO_HOST = async function runHost() {
     const struck = E.struck[qi] || {};
     const reqs = Object.entries(inputs).filter(([u, x]) => x && x.rejoin && !players[u] && players[x.rejoin]);
     const offN = active().filter(u => !online(u)).length, awayN = active().filter(u => online(u) && S.away[u]).length;
-    const label = s => ({ lobby: "Lobby", chapter: `Chapter ${s.n}: ${s.title}`, teach: "  Teach: " + (C.teach[s.deck] || {}).title, quiz: "  " + (C.quiz[s.set] || {}).title, bluff: "Bluff " + ((s.q || 0) + 1), majority: "Majority Rules", missions: "Missions: " + (s.ids || []).map(id => G.mission(id).title).join(", "), quip: "Quip face-offs", wager: "The Last Score", podium: "Podium" })[s.t] + (s.opt ? " (optional)" : "");
+    const label = s => ({ lobby: "Lobby", chapter: `Chapter ${s.n}: ${s.title}`, teach: "  Teach: " + (C.teach[s.deck] || {}).title, quiz: "  " + (C.quiz[s.set] || {}).title, bluff: "Bluff " + ((s.q || 0) + 1), majority: "Majority Rules", missions: "Missions: " + (s.ids || []).map(id => G.mission(id).title).join(", "), quip: "Quip face-offs", wager: "The Last Score", podium: "Podium", finale: "Finale" })[s.t] + (s.opt ? " (optional)" : "");
     app.innerHTML = `<div class="ctl grid">
       <div class="row" style="justify-content:space-between"><h1 class="logo" style="font-size:32px">Host controls</h1><div class="row"><span class="pill ${TEST ? "testbadge" : ""}">${TEST ? "TEST ROOM" : "LIVE ROOM"}</span><span class="pill">Room <b class="disp" style="font-size:20px">${E_(ROOM)}</b></span><span class="pill"><i class="dot ${connected ? "on" : ""}"></i>${connected ? "Connected" : "Reconnecting…"}</span></div></div>
       ${reqs.length ? `<div class="card grid rejoinreq" style="gap:8px"><b>🔁 Rejoin ${reqs.length === 1 ? "request" : "requests"}</b>${reqs.map(([u, x]) => { const p = players[x.rejoin]; return `<div class="row" style="justify-content:space-between"><span>A new device wants to continue as <b>${E_(p.emoji)} ${E_(p.name)}</b> <span class="dim">(${online(x.rejoin) ? "that player still looks online" : "offline " + ago(p.seen)})</span></span><span class="row"><button class="btn teal sm" data-approve="${E_(u)}">Approve</button><button class="btn ghost sm" data-decline="${E_(u)}">Decline</button></span></div>`; }).join("")}<div class="dim" style="font-size:13px">Approve only if that person asked in Zoom chat. Their coins, badges and answers move to the new device.</div></div>` : ""}

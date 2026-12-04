@@ -174,6 +174,11 @@ window.GTO_PLAYER = async function () {
       const rows = v.rows || [], i = rows.findIndex(r => r.u === me), r = rows[i] || {}, st = (S.streak || {})[me];
       d = `<div class="card dockcard"><div class="dim">Your position</div><div class="disp" style="font-size:64px;line-height:1;color:var(--gold)">#${i + 1}</div><div>${G.coins(r.c ?? S.coins?.[me] ?? G.START)}</div>
         ${r.move > 0 ? `<div class="mv up" style="margin-top:6px">▲ ${r.move} ${r.move === 1 ? "place" : "places"}</div>` : r.move < 0 ? `<div class="mv dn" style="margin-top:6px">▼ ${-r.move}</div>` : ""}${st ? `<div class="pill" style="margin-top:8px">🔥 ${st} right in a row</div>` : ""}${i > 0 && rows[i - 1] ? `<p class="dim" style="margin:10px 0 0">${G.fmt(rows[i - 1].c - r.c)} coins behind #${i}.</p>` : i === 0 ? `<p class="dim" style="margin:10px 0 0">You're in the lead. Hold it.</p>` : ""}</div>`;
+    } else if (ph === "finale") {
+      const m = (v.me || {})[me] || {}, pct = m.asked ? Math.round(m.right / m.asked * 100) : 0;
+      d = `<div class="card dockcard"><div style="font-size:54px">${E_(players[me].emoji)}</div><b style="font-size:24px">You finished #${rank(S, players, me)} of ${Object.keys(players).length}</b><div>${G.coins(S.coins?.[me] ?? G.START)}</div>
+        <div class="mystats"><div><b class="disp">${m.right || 0}/${m.asked || 0}</b><span>right (${pct}%)</span></div><div><b class="disp">${m.best || 0}</b><span>best streak</span></div><div><b class="disp">${Object.keys((S.badges || {})[me] || {}).length}/${C.missions.length}</b><span>missions</span></div></div>
+        ${badgeRow()}<p class="dim">Thanks for playing. See you next edition.</p></div>`;
     } else if (ph === "podium") d = `<div class="card dockcard"><div style="font-size:54px">${E_(players[me].emoji)}</div><b style="font-size:24px">You finished #${rank(S, players, me)}</b><div>${G.coins(S.coins?.[me] ?? G.START)}</div>${badgeRow()}<p class="dim">Thanks for playing Grand Theft Opus.</p></div>`;
     else d = waitCard("Watch the reveal");
     d = `<div id="ptimer" style="margin-bottom:10px"></div>` + d;

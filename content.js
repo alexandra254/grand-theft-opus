@@ -58,7 +58,8 @@ window.GTO_CONTENT = {
     { t: "quiz", set: "booking" },
     { t: "majority", opt: true },
     { t: "wager" },
-    { t: "podium" }
+    { t: "podium" },
+    { t: "finale" }
   ],
 
   /* ---------------- teaching (host advances; numbers on the screen match the list) ---------------- */
@@ -170,14 +171,7 @@ window.GTO_CONTENT = {
       { kind: "scenario", img: "shots/hd/credits-all.png", prompt: "How do you confirm today's cancellation didn't create a duplicate?", options: ["Exactly one row says From … Dec 9, 2026", "Press Add credit and see whether Opus1 objects", "Check that the newest token is at the top", "Count the rows: there should be one per week"], a: 0,
         why: "One cancelled lesson, one token. Add credit would create a new one: never use it to check." }
     ] },
-    booking: { title: "Scenario: off the books", needs: ["booking"], items: [
-      { kind: "scenario", prompt: "Bea messages: “I'll just see Cora on Tuesday at 4:40 for her makeup. You can put it in the system later.”", options: [
-          "Book it in Opus1 first, from Cora's token, then confirm with Bea",
-          "“Sure, send me the details after the lesson and I'll enter it.”",
-          "“Fine, as long as her parent agrees.”",
-          "“Keep a note and we'll sort it at month-end.”"], a: 0,
-        why: "Makeups are booked by staff in Opus1, from the token. That uses the token, puts the lesson on Bea's calendar, and stops the slot being double-booked.",
-        reply: "“Thanks Bea! I've booked Cora's makeup in Opus1 for Tuesday at 4:40. You'll see it on your calendar now.”" },
+    booking: { title: "Check: after the booking", needs: ["booking"], items: [
       { kind: "check", img: "shots/hd/credits-active2.png", prompt: "After the booking, Cora's list with Show only active credits on looks like this. How many makeup lessons does she have left?", options: ["1", "2", "3", "0"], a: 0,
         why: "Active only hides used tokens. Dec 16 and Dec 23 are used; the Dec 9 token is the one left." }
     ] }
@@ -207,6 +201,16 @@ window.GTO_CONTENT = {
     "Give our parent portal an unnecessarily dramatic name."
   ],
   quipHouse: ["Opus McOpusface: “An undo button. For people.”", "Opus McOpusface: “The Mezzo-Forte Mobile.”", "Opus McOpusface: “Have you tried turning the piano off and on again?”"],
+
+  // The ending: after the podium. Every takeaway repeats something taught and tested earlier in the game.
+  finale: { title: "Opus City is yours",
+    line: "Not bad, crew. The calendar's clean, the tokens add up, and nobody pressed Add credit. Probably.",
+    takeaways: [
+      ["🔍", "Search finds any student from any screen. Day View - By Staff gives one column per teacher."],
+      ["✂️", "Cancel Appointment cancels one lesson. Choose Client cancellation and check the summary says a credit will be issued."],
+      ["🎟️", "On the token list, read the From line, the visits and (used). One cancelled lesson, one token."],
+      ["📅", "Book a makeup with Use on the token. The quote shows −1 credit(s): the token pays."],
+      ["🗣️", "With families, say makeup lessons, not credit. A token is valid one year from the day it's created."]] },
 
   wager: { q: "Cora's Wednesday Dec 9 lesson was cancelled today, Dec 3. Her new makeup token is valid until…", options: ["Dec 3, 2027: one year from the day it was created", "Dec 9, 2027: one year from the lesson", "Dec 31, 2026: the end of the year", "It never expires"], answer: 0,
     learn: "Tested in Hogwarts: valid until Dec 3, 2027, one year from the day the token was created." },
