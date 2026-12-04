@@ -40,7 +40,7 @@ window.GTO_STAGE = async function () {
   }
   function paintRemote() {
     if (!remote) return; let r = document.getElementById("remote");
-    if (!r) { r = document.createElement("div"); r.id = "remote"; document.body.appendChild(r); r.onclick = e => { const c = e.target.closest("[data-rc]"); if (!c) return; if (c.dataset.rc === "openhost") window.open(location.pathname + `?room=${ROOM}#host`, "gto-host-" + ROOM); else send(c.dataset.rc); }; }
+    if (!r) { r = document.createElement("div"); r.id = "remote"; document.body.appendChild(r); r.onclick = e => { const c = e.target.closest("[data-rc]"); if (!c) return; if (c.dataset.rc === "openhost") window.open(location.pathname + `?room=${ROOM}${LOCALQ}#host`, "gto-host-" + ROOM); else send(c.dataset.rc); }; }
     const live = Date.now() - hb.at < 8000;
     const html = live ? `<button class="btn go" data-rc="next">${G.esc(hb.label)}</button><button class="btn sm" data-rc="pause">${hb.paused ? "Resume" : "Pause"}</button><button class="btn sm" data-rc="ext">+30 s</button><span class="dim rk">H hides this</span>`
       : `<span class="warn">Can't reach the host controls.</span><button class="btn sm" data-rc="openhost">Open host controls</button>`;
