@@ -132,7 +132,7 @@ const LET = "ABCD";
 G.renderMain = (S, players, o = {}) => {
   const v = S.view || {}, ph = S.phase, n = Object.keys(players).length, E = G.esc, P = !!o.player;
   const count = (k, what) => P ? "" : `<div class="count"><b class="disp">${k || 0}</b> of ${v.tot ?? n} ${what}</div>`;
-  if (ph === "lobby") return `<div class="lobbygrid"><div class="grid" style="gap:18px"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="lede">${E(C.edition)}</p>
+  if (ph === "lobby") return `<div class="lobbygrid"><div class="grid" style="gap:18px"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="lede">${E(C.tagline)}</p>
     <div class="crew">${Object.values(players).map(p => `<span class="p ${p.on === false ? "off" : ""}"><b>${E(p.emoji)}</b>${E(p.name)}</span>`).join("") || '<span class="dim">The streets are quiet…</span>'}</div></div>
     ${o.joinBox || ""}</div>`;
   if (ph === "chapter") return `<div class="split2"><div>${G.navBoard(v.area, S.unlocked || {})}</div><div class="grid" style="gap:14px;align-content:start">

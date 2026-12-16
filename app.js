@@ -1,6 +1,6 @@
-// Grand Theft Opus — bootstrap. #host = host controls, #stage = optional shared screen, otherwise = player.
+// Grand Theft Opus — bootstrap. #host = host (setup + the shared Stage with its control bar), #remote = host's phone remote, #stage = legacy shared screen, otherwise = player.
 (function () {
-  const run = location.hash === "#host" ? window.GTO_HOST : location.hash === "#stage" ? window.GTO_STAGE : window.GTO_PLAYER;
+  const run = location.hash === "#host" ? window.GTO_HOST : location.hash === "#remote" ? window.GTO_REMOTE : location.hash === "#stage" ? window.GTO_STAGE : window.GTO_PLAYER;
   window.addEventListener("hashchange", () => location.reload());
   run().catch(err => {
     console.error(err);

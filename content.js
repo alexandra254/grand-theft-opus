@@ -1,9 +1,8 @@
-// Grand Theft Opus — campaign content (Edition 3). Teach → Try → Check → Apply.
+// Grand Theft Opus — campaign content, chapters 1–5 (chapters 6–7 and the finale extras are in content2.js). Teach → Try → Check → Apply.
 // Every question names the teaching it depends on (needs:), and tools/lint.js checks the order.
 // Fact sources: "Tested" = verified in Hogwarts · "Opus1 menu" = read from Opus1's own navigation · "Payam" = Payam standard.
 // Nothing pending is scored. All people are fictional; screens are Hogwarts copies with private details blanked.
 window.GTO_CONTENT = {
-  edition: "Edition 3 · Learn the city, then run it",
 
   cast: {
     opus: { name: "Opus McOpusface", role: "Your guide to Opus City", color: "#a78bfa", emoji: "🎩" },
@@ -158,7 +157,7 @@ window.GTO_CONTENT = {
           "“Yes, you have two credits on your account.”",
           "“Yes, two credits. You can use them on lessons or fees.”",
           "“Opus1 shows two Service Credits: that's two makeup lessons.”"], a: 0,
-        why: "“Credit on your account” means money to a family. Name the makeup tokens and keep tuition separate. The last answer is accurate but uses software words families won't recognise.",
+        why: "“Credit on your account” means money to a family. Name the makeup tokens and keep tuition separate. The “Service Credits” answer is accurate, but families won't recognise the software words.",
         reply: "“Cora has two makeup tokens, so two makeup lessons. Would you like me to book one?”" }
     ] },
     list: { title: "Check: reading the token list", needs: ["list"], items: [

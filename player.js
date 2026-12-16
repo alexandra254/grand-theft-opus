@@ -75,6 +75,8 @@ window.GTO_PLAYER = async function () {
   let lastHead = null, lastMain = null, lastDock = null, dockKey = null, drafts = {};
   let lastPainted = null;
   let practiceStarted = false;
+  let PM = { picks: {}, locked: false, res: null, practice: false, say: "" }, reacted = {}, fileOpen = false;
+  const WORKPH = ["quiz", "bluff-write", "bluff-vote", "majority", "missions", "quip", "wager", "price"];
   let M = null; // active mission: {id, m, step, wrong, hints, heat, start, practice, zoom, fb, hint, danger, choiceOk}
   const inp = (f, val) => B.set(rp(`inputs/${me}/${f}`), val);
   B.onConnected(c => { connected = c; paintHead(); });
@@ -178,9 +180,23 @@ window.GTO_PLAYER = async function () {
       const m = (v.me || {})[me] || {}, pct = m.asked ? Math.round(m.right / m.asked * 100) : 0;
       d = `<div class="card dockcard"><div style="font-size:54px">${E_(players[me].emoji)}</div><b style="font-size:24px">You finished #${rank(S, players, me)} of ${Object.keys(players).length}</b><div>${G.coins(S.coins?.[me] ?? G.START)}</div>
         <div class="mystats"><div><b class="disp">${m.right || 0}/${m.asked || 0}</b><span>right (${pct}%)</span></div><div><b class="disp">${m.best || 0}</b><span>best streak</span></div><div><b class="disp">${Object.keys((S.badges || {})[me] || {}).length}/${C.missions.length}</b><span>missions</span></div></div>
-        ${badgeRow()}<p class="dim">Thanks for playing. See you next edition.</p></div>`;
+        ${badgeRow()}<p class="dim">Thanks for playing. See you in Opus City.</p></div>`;
     } else if (ph === "podium") d = `<div class="card dockcard"><div style="font-size:54px">${E_(players[me].emoji)}</div><b style="font-size:24px">You finished #${rank(S, players, me)}</b><div>${G.coins(S.coins?.[me] ?? G.START)}</div>${badgeRow()}<p class="dim">Thanks for playing Grand Theft Opus.</p></div>`;
+    else if (ph === "aura") {
+      const a = myPriv.aura || {};
+      d = `<div class="card dockcard aurame"><div class="tc-k">Your secret Aura</div><div class="disp aurabig">${G.fmt(a.total || 0)}</div><div class="dim">#${a.rank || "–"} of ${a.of || "–"} in the room · never counted in coins</div>
+        <div class="aurawhy">${Object.entries(a.why || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `<div class="row" style="justify-content:space-between"><span>${E_(k)}</span><b>+${n}</b></div>`).join("") || '<span class="dim">Aura comes from clean clicks and right answers.</span>'}</div></div>`;
+    } else if (ph === "awards") {
+      const mine = (v.list || []).slice(0, (v.i ?? -1) + 1).filter(a => a.u === me);
+      d = `<div class="card dockcard"><div class="tc-k">Your awards so far</div>${mine.length ? mine.map(a => `<div class="awmine rise"><b>${E_(a.t)}</b><span class="dim">${E_(a.d)}</span></div>`).join("") : '<p class="dim">Yours is coming. Everyone gets one.</p>'}</div>`;
+    } else if (ph === "cast" || ph === "price" || ph === "price-results") {
+      d = `<div class="card dockcard" style="text-align:left"><span class="dim">Chapter 7 · The Big Score</span><b style="font-size:19px;display:block;margin-top:4px">${ph === "cast" ? "Meet the family on the left. Everyone your host introduces goes into your Family file." : ph === "price" ? "Price the family on the left: one preset per child, then lock it in." : "Results on the left."}</b>${famBtn()}${lastDelta()}</div>`;
+    }
     else d = waitCard("Watch the reveal");
+    if (ph === "quiz-reveal") { const it = G.quizItem(v), f = `q_${v.set}_${v.i}`, mine = myInputs[f], key = phaseKey(S);
+      if (it.who && mine != null && !reacted[key]) { reacted[key] = 1; if (Number(mine) === it.a) { if (it.good) G.cameo(it.who, it.good, null, true); } else if (it.react && it.react[mine]) G.cameo(it.who, it.react[mine], null, false); } }
+    if (WORKPH.includes(ph)) d += helpCard();
+    if (ph !== "cast" && ph !== "price" && ph !== "price-results" && famShown().length) d += `<div style="margin-top:10px">${famBtn()}</div>`;
     d = `<div id="ptimer" style="margin-bottom:10px"></div>` + d;
     paint(G.renderMain(S, players, mainOpts(v, ph)), d, changed);
   }
@@ -193,6 +209,7 @@ window.GTO_PLAYER = async function () {
     if (ph === "bluff-vote") { const own = String(myPriv.own || "").split(":"), voted = myInputs["v" + v.qi]; o.ownId = own[0] == String(v.qi) ? own[1] : ""; o.sel = sel.v || voted; o.locked = !!voted; }
     if (ph === "quip" || ph === "quip-result") { o.voted = myInputs["qv" + v.i]; o.locked = myPriv.qmine === v.i || !!o.voted; }
     if (ph === "wager" || ph === "wager-reveal") { o.sel = sel.a ?? myInputs.ha; o.locked = myInputs.ha != null; }
+    if (ph === "price") { if (myInputs.pm_lock && !PM.locked && !PM.practice) { PM.locked = true; try { PM.picks = JSON.parse(myInputs.pm_lock); } catch (e) {} PM.res = C.price.grade(PM.picks); } o.priceHTML = G.priceMachineHTML(PM.picks, PM.locked, PM.res, PM.say); }
     return o;
   }
   function bindMain(m) {
@@ -201,6 +218,18 @@ window.GTO_PLAYER = async function () {
     m.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { sel.v = b.dataset.o; draw(); });
     m.querySelectorAll("[data-q]").forEach(b => b.onclick = () => inp("qv" + v.i, b.dataset.q));
     m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { sel.a = Number(b.dataset.a); draw(); });
+    m.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => {
+      const k = b.dataset.pk, pv = b.dataset.pv;
+      if (pv === "__stack") { const r = C.price.roast.stack; PM.say = `“${E_(r[0])}”<br><span class="dim">${E_(r[1])}</span>`; G.sfx.bad(); draw(); return; }
+      G.sfx.tick(); PM.picks[k] = pv; PM.say = ""; if (!PM.practice) inp("pm", JSON.stringify(PM.picks)); draw();
+    });
+    const lk = m.querySelector("#pmlock"); if (lk) lk.onclick = () => {
+      const r = C.price.grade(PM.picks); PM.res = r; PM.locked = true;
+      const t = r.right ? C.price.win : C.price.roast[r.mistakes[0]] || C.price.roast.none; PM.say = `“${E_(t[0])}”<br><span class="dim">${E_(t[1])}</span>`;
+      if (r.right) { G.sfx.nice(); G.cameo("slayla", t[0], null, true); } else G.cameo("slayla", t[0], t[1], false);
+      if (!PM.practice) inp("pm_lock", JSON.stringify(PM.picks)); draw();
+    };
+    const ag = m.querySelector("#pmagain"); if (ag) ag.onclick = () => { PM = { picks: {}, locked: false, res: null, practice: true, say: "Practice round. This one isn't scored." }; draw(); };
   }
   function bind() {
     const v = (S && S.view) || {}, $ = id => document.getElementById(id), d = document.getElementById("pdock");
@@ -223,31 +252,58 @@ window.GTO_PLAYER = async function () {
   // Correct click → green box + NICE! → the real resulting screen, with the next objective. No Continue button.
   // Wrong click → a note along the bottom (controls stay usable); consequence screens get a "Put it back" button.
   const mkey = id => `gto-m-${ROOM}-${me}-${id}`; // localStorage: survives closing and reopening the tab
+  function helpCard() {
+    const asked = myInputs.help, done = asked && (myPriv.helped || 0) >= asked;
+    return `<div class="helpbox">${asked && !done ? `<b>✋ Your host knows you'd like help.</b><span class="dim">They'll be with you shortly.</span><button class="btn ghost sm" id="phelpx">Never mind</button>` : `${done ? `<span class="dim">👍 Your host is on it.</span>` : ""}<button class="btn ghost sm" id="phelp">✋ Ask for help</button><span class="dim" style="font-size:12px">Only your host sees this.</span>`}</div>`;
+  }
+  function famShown() {
+    const ci = C.script.findIndex(x => x.t === "cast"); if (ci < 0 || !S || S.step < ci) return [];
+    const F = C.families.bachtalk, v = S.view || {};
+    if (S.step === ci && (v.stage || 0) < 2) return F.members.filter(m => (v.shown || []).includes(m.id));
+    return F.members.concat([{ id: "slayla", name: "Slayla Bachtalk", role: "Age 13 · Beginner · 50 min", file: F.boss.file, color: "#ff3d8b" }]);
+  }
+  function famBtn() { const n = famShown().length; return n ? `<button class="btn ghost sm famb" data-fam="1">📁 Family file (${n})</button>` : ""; }
+  function drawFile() {
+    let o = document.getElementById("famfile"); if (!fileOpen) { if (o) o.remove(); return; }
+    if (!o) { o = document.createElement("div"); o.id = "famfile"; o.className = "famfile"; document.body.appendChild(o); o.onclick = e => { if (e.target === o || e.target.closest("[data-famx]")) { fileOpen = false; drawFile(); } }; }
+    const F = C.families.bachtalk;
+    o.innerHTML = `<div class="ffbox"><div class="row" style="justify-content:space-between"><b class="disp" style="font-size:24px">📁 ${E_(F.title)} · Family file</b><button class="pill" data-famx>✕ Close</button></div>
+      <div class="ffgrid">${famShown().map(m => `<div class="ffcard" style="border-color:${m.color}"><div class="fface">${G.face(m.id)}</div><div><b style="color:${m.color}">${E_(m.name)}</b><div class="dim">${E_(m.role || "")}</div><dl>${Object.entries(m.file || {}).map(([k, x]) => `<dt>${E_(k)}</dt><dd>${E_(x)}</dd>`).join("")}</dl></div></div>`).join("")}</div>
+      <div class="ffrules"><b>Discounts in 3 rules</b><ol>${C.price.rules.map(r => `<li><b>${E_(r[0])}.</b> ${E_(r[1])}</li>`).join("")}</ol></div></div>`;
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-fam],#phelp,#phelpx"); if (!t) return;
+    if (t.dataset.fam) { fileOpen = true; drawFile(); }
+    else if (t.id === "phelp") { inp("help", B.now()); G.toast("Your host has been told. Only they can see it.", 3000); }
+    else inp("help", null);
+  });
   function startMission(id, practice) {
     const m = G.mission(id); if (!m) return;
     let saved = null; if (!practice) { try { saved = JSON.parse(localStorage.getItem(mkey(id)) || "null"); } catch (e) {} }
-    M = Object.assign({ id, m, step: 0, wrong: 0, hints: 0, heat: 0, start: Date.now(), practice, zoom: 1, note: null, hint: false, danger: null, choiceOk: 1, busy: false, undo: null }, saved || {}, { m, practice, busy: false, undo: null, danger: null });
+    M = Object.assign({ id, m, step: 0, wrong: 0, hints: 0, heat: 0, start: Date.now(), practice, zoom: 1, note: null, hint: false, danger: null, choiceOk: 1, busy: false, undo: null, tags: [], ws: 0, typed: {} }, saved || {}, { m, practice, busy: false, undo: null, danger: null, typed: {} });
     if (!practice) inp("mp_" + id, M.step);
     renderMission();
   }
-  const persist = () => { if (M && !M.practice) try { localStorage.setItem(mkey(M.id), JSON.stringify({ step: M.step, wrong: M.wrong, hints: M.hints, heat: M.heat, start: M.start, choiceOk: M.choiceOk })); } catch (e) {} };
+  const persist = () => { if (M && !M.practice) try { localStorage.setItem(mkey(M.id), JSON.stringify({ step: M.step, wrong: M.wrong, hints: M.hints, heat: M.heat, start: M.start, choiceOk: M.choiceOk, tags: M.tags, ws: M.ws })); } catch (e) {} };
   function closeMission() { M = null; const o = document.getElementById("mov"); if (o) o.remove(); document.body.classList.remove("inmission"); }
   function addHeat(n) { if (n) M.heat = Math.min(5, M.heat + n); }
   function renderMission() {
     if (!M) return; const m = M.m, s = m.steps[M.step];
     let o = document.getElementById("mov"); if (!o) { o = document.createElement("div"); o.id = "mov"; o.className = "mov"; document.body.appendChild(o); document.body.classList.add("inmission"); }
-    const body = s.img ? `<div class="mstage" id="mstage"><div class="mwrap" id="mwrap"><img id="mimg" src="${E_(M.undo || s.img)}" alt="Opus1 screen from the Hogwarts test school" draggable="false">${M.hint && !M.undo ? '<div class="hl" id="mhl"></div>' : ""}<div class="hlok" id="mhlok" hidden></div></div></div>`
+    const nat = (C.dims || {})[s.img] || [800, 500], pc = (b) => `left:${b[0] / nat[0] * 100}%;top:${b[1] / nat[1] * 100}%;width:${(b[2] - b[0]) / nat[0] * 100}%;height:${(b[3] - b[1]) / nat[1] * 100}%`;
+    const typeIn = s.type ? s.type.fields.map((f, i) => `<input class="tfield" id="tf${i}" style="${pc(f.box)}" placeholder="${E_(f.label)}" value="${E_(M.typed[i] || "")}" autocomplete="off" spellcheck="false" aria-label="${E_(f.label)}">`).join("") : "";
+    const body = s.img ? `<div class="mstage" id="mstage"><div class="mwrap" id="mwrap"><img id="mimg" src="${E_(M.undo || s.img)}" alt="Opus1 screen from the Hogwarts test school" draggable="false">${typeIn}${M.hint && !M.undo ? '<div class="hl" id="mhl"></div>' : ""}<div class="hlok" id="mhlok" hidden></div></div></div>`
       : `<div class="mstage center"><div class="choice"><b style="font-size:22px">${E_(s.choice.prompt)}</b>${s.choice.options.map((x, i) => `<button class="opt big" data-choice="${i}" ${M.busy ? "disabled" : ""}>${E_(x.t)}</button>`).join("")}</div></div>`;
     o.innerHTML = `<div class="mhud"><div class="mtitle"><span class="disp">${E_(m.title)}</span><span class="dim">${M.practice ? "Practice · " : ""}Step ${M.step + 1} of ${m.steps.length}</span></div>
-      <div class="mobj"><span class="dim">${s.spot ? "🔎 Spot it" : s.choice ? "Decide" : "Objective"}</span><b>${E_(s.prompt || s.choice.prompt)}</b></div>
-      <div class="row" style="gap:6px">${G.wantedHTML(M.heat)}${s.img ? `<button class="pill" data-z="-" title="Zoom out">−</button><button class="pill" data-z="fit" title="Fit to screen">Fit</button><button class="pill" data-z="+" title="Zoom in">+</button><button class="pill" id="mhint" ${M.hint ? "disabled" : ""}>💡 Hint</button>` : ""}<button class="pill" id="mexit">✕ Exit</button></div></div>
+      <div class="mobj"><span class="dim">${s.spot ? "🔎 Spot it" : s.choice ? "Decide" : "Objective"}</span><b>${E_(s.prompt || (s.choice || s.type).prompt)}</b>${s.type ? `<button class="btn go sm" id="tcheck" style="margin-top:6px;justify-self:start">Check the names ✓</button>` : ""}</div>
+      <div class="row" style="gap:6px">${G.wantedHTML(M.heat)}${famShown().length ? `<button class="pill" data-fam="1">📁 Family</button>` : ""}<button class="pill" id="mhelp">${myInputs.help && !((myPriv.helped || 0) >= myInputs.help) ? "✋ Help asked" : "✋ Help"}</button>${s.img ? `<button class="pill" data-z="-" title="Zoom out">−</button><button class="pill" data-z="fit" title="Fit to screen">Fit</button><button class="pill" data-z="+" title="Zoom in">+</button><button class="pill" id="mhint" ${M.hint ? "disabled" : ""}>💡 Hint</button>` : ""}<button class="pill" id="mexit">✕ Exit</button></div></div>
       <div class="mprog">${m.steps.map((_, i) => `<i class="${i < M.step ? "on" : ""}"></i>`).join("")}</div>
       ${m.brief ? `<div class="mbrief"><b>Brief</b> ${E_(m.brief)}</div>` : ""}
       ${body}
       ${M.note ? `<div class="mnote ${M.note.kind}"><div style="flex:1">${M.note.title ? `<b>${E_(M.note.title)}</b> ` : ""}${E_(M.note.text)}</div>${M.undo ? '<button class="btn teal" id="mundo">↩ Put it back</button>' : ""}</div>` : ""}
       ${M.danger ? dangerHTML(M.danger) : ""}
       <div class="nice" id="mnice" hidden>NICE!</div>`;
-    bindMission(); if (s.img) fitImage();
+    bindMission(); if (s.img) fitImage(); G.decorateDates(o);
     const nx = m.steps[M.step + 1]; if (nx && nx.img) { const pre = new Image(); pre.src = nx.img; } // next screen ready for the transition
   }
   function dangerHTML(w) { return `<div class="danger"><div class="dbox"><div class="row" style="gap:14px;align-items:center">${G.portrait("opus", 56)}<div><b>Opus McOpusface</b><p style="margin:4px 0 0;font-size:18px">“${E_(w.danger.line)}”</p></div></div><p class="dim">This one has real consequences in Opus1. Sure?</p><div class="row"><button class="btn teal" id="dback">Back off</button><button class="btn" id="dgo">Do it anyway (see what happens)</button></div></div></div>`; }
@@ -265,14 +321,17 @@ window.GTO_PLAYER = async function () {
   window.addEventListener("resize", () => { if (M) fitImage(); });
   function stepDone(tip) {
     if (M.busy) return; M.busy = true; G.sfx.nice();
-    const s = M.m.steps[M.step], img = document.getElementById("mimg"), ok = document.getElementById("mhlok");
+    const s = M.m.steps[M.step];
+    if (s.good) G.cameo(s.good.who, s.good.line, null, true);
+    const tg = s.tag || (s.type && s.type.tag); if (tg && M.wrong === (M.ws || 0) && !M.hint && !M.tags.includes(tg)) M.tags.push(tg);
+    const img = document.getElementById("mimg"), ok = document.getElementById("mhlok");
     if (ok && img && s.target) { place(ok, s.target, img.naturalWidth || 800, img.naturalHeight || 500); ok.hidden = false; }
     const hl = document.getElementById("mhl"); if (hl) hl.remove();
     const nn = document.querySelector("#mov .mnote"); if (nn) nn.remove();
     document.getElementById("mnice").hidden = false;
     const text = tip || s.tip || "";
     setTimeout(() => {
-      if (!M) return; M.busy = false; M.hint = false; M.step++; persist();
+      if (!M) return; M.busy = false; M.hint = false; M.step++; M.ws = M.wrong; M.typed = {}; persist();
       if (M.step >= M.m.steps.length) return finish(text);
       M.note = text ? { kind: "tip", text } : null;
       if (!M.practice) inp("mp_" + M.id, M.step);
@@ -283,7 +342,7 @@ window.GTO_PLAYER = async function () {
   function finish(tip) {
     const m = M.m, flawless = !M.wrong && !M.hints, hasChoice = m.steps.some(x => x.choice), choice = hasChoice && M.choiceOk ? 1 : 0;
     const est = G.missionPay(m, { wrong: M.wrong, hints: M.hints, heat: M.heat, choice });
-    if (!M.practice) { inp("ms_" + M.id, ["done", Date.now() - M.start, M.wrong, M.hints, M.heat, choice].join("|")); try { localStorage.removeItem(mkey(M.id)); } catch (e) {} }
+    if (!M.practice) { inp("ms_" + M.id, ["done", Date.now() - M.start, M.wrong, M.hints, M.heat, choice, (M.tags || []).join(",")].join("|")); try { localStorage.removeItem(mkey(M.id)); } catch (e) {} }
     const practice = M.practice;
     closeMission();
     G.passedCard(m.title, practice ? null : est, [tip && E_(tip), m.after && `<span class="dim">${E_(m.after)}</span>`, flawless && "<b>Flawless!</b>", PRACTICE && "<span class='dim'>Practice run: not scored.</span>"].filter(Boolean).join("<br>"));
@@ -296,8 +355,16 @@ window.GTO_PLAYER = async function () {
     if ($("mhint")) $("mhint").onclick = () => { if (M.hint) return; M.hints++; M.hint = true; M.note = { kind: "info", title: "Hint:", text: s.hint }; persist(); renderMission(); };
     document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => { const z = b.dataset.z; M.zoom = z === "fit" ? 1 : Math.max(1, Math.min(3, M.zoom * (z === "+" ? 1.3 : 1 / 1.3))); fitImage(); });
     if ($("dback")) $("dback").onclick = () => { const w = M.danger; M.danger = null; M.wrong++; M.note = { kind: "tip", title: "Good instinct.", text: w.fb }; persist(); renderMission(); };
-    if ($("dgo")) $("dgo").onclick = () => { const w = M.danger; M.danger = null; M.wrong++; addHeat(2); G.sfx.bad(); M.note = { kind: "bad", title: "Here's what that does.", text: w.fb }; if (w.img) M.undo = w.img; persist(); renderMission(); };
-    document.querySelectorAll("[data-choice]").forEach(b => b.onclick = () => { const x = s.choice.options[Number(b.dataset.choice)]; if (x.ok) stepDone(x.fb); else { M.choiceOk = 0; M.wrong++; M.note = { kind: "bad", title: "Not quite.", text: x.fb }; G.sfx.bad(); persist(); renderMission(); } });
+    if ($("dgo")) $("dgo").onclick = () => { const w = M.danger; M.danger = null; M.wrong++; addHeat(2); if (w.who) G.cameo(w.who, w.line, null, false); else G.sfx.bad(); M.note = { kind: "bad", title: "Here's what that does.", text: w.fb }; if (w.img) M.undo = w.img; persist(); renderMission(); };
+    document.querySelectorAll("[data-choice]").forEach(b => b.onclick = () => { const x = s.choice.options[Number(b.dataset.choice)]; if (x.ok) stepDone(x.fb); else { M.choiceOk = 0; M.wrong++; M.note = { kind: "bad", title: "Not quite.", text: x.fb }; if (x.who) G.cameo(x.who, x.line, null, false); else G.sfx.bad(); persist(); renderMission(); } });
+    if ($("mhelp")) $("mhelp").onclick = () => { if (myInputs.help && !((myPriv.helped || 0) >= myInputs.help)) { inp("help", null); } else { inp("help", B.now()); G.toast("Your host has been told. Only they can see it.", 3000); } setTimeout(renderMission, 300); };
+    if ($("tcheck")) $("tcheck").onclick = () => {
+      const T = s.type, bad = [];
+      T.fields.forEach((f, i) => { const val = ($("tf" + i).value || "").normalize("NFC").trim(); M.typed[i] = $("tf" + i).value; if (val !== f.answer.normalize("NFC")) bad.push(f.label); });
+      if (!bad.length) { M.note = null; if (T.good) G.cameo(T.who, T.good, null, true); stepDone("Names entered exactly as the family wrote them."); return; }
+      M.wrong++; G.cameo(T.who, T.line, null, false); M.note = { kind: "bad", title: "Check the spelling.", text: `Not exact yet: ${bad.join(", ")}. Accents, hyphens and capitals all count.` }; persist(); renderMission();
+    };
+    document.querySelectorAll(".tfield").forEach((el, i) => el.oninput = () => { M.typed[i] = el.value; });
     const img = $("mimg");
     if (img) img.onclick = e => {
       if (M.busy || M.undo || M.danger) return;
@@ -308,7 +375,7 @@ window.GTO_PLAYER = async function () {
       if (!w) { const st = $("mstage"); st.classList.add("shake"); setTimeout(() => st.classList.remove("shake"), 320); M.note = { kind: "info", text: "Nothing to click there. Look again, or take a hint." }; renderMission(); return; }
       if (w.neutral) { M.note = { kind: "info", text: w.fb }; renderMission(); return; }
       if (w.danger) { M.danger = w; G.sfx.bad(); renderMission(); return; }
-      M.wrong++; addHeat(w.lvl || 0); G.sfx.bad();
+      M.wrong++; addHeat(w.lvl || 0); if (w.who) G.cameo(w.who, w.line, null, false); else G.sfx.bad();
       M.note = { kind: "bad", title: (w.lvl || 0) >= 2 ? "Wrong turn." : "Not that one.", text: w.fb }; if (w.img) M.undo = w.img; persist(); renderMission();
     };
   }
