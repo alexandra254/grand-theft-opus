@@ -19,7 +19,7 @@ window.GTO_HOST = async function runHost() {
   const me = await B.init();
   const P = new URLSearchParams(location.search);
   let ROOM = (P.get("room") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
-  if (!ROOM) { try { ROOM = localStorage.getItem("gto-host-room") || ""; } catch (e) {} if (ROOM) { const m = await B.get(`rooms/${ROOM}/meta`); if (!m || m.host !== me || m.ended) ROOM = ""; } }
+  if (!ROOM && !new URLSearchParams(location.search).has("new")) { try { ROOM = localStorage.getItem("gto-host-room") || ""; } catch (e) {} if (ROOM) { const m = await B.get(`rooms/${ROOM}/meta`); if (!m || m.host !== me || m.ended) ROOM = ""; } }
   if (!ROOM) ROOM = await newRoom(me, false);
   try { localStorage.setItem("gto-host-room", ROOM); } catch (e) {}
   const meta = await B.get(rp(ROOM, "meta"));
