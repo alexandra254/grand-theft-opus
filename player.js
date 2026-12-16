@@ -75,8 +75,9 @@ window.GTO_PLAYER = async function () {
   let lastHead = null, lastMain = null, lastDock = null, dockKey = null, drafts = {};
   let lastPainted = null;
   let practiceStarted = false;
+  let MR = { rate: "", incl: false, a: {}, sent: false };
   let PM = { picks: {}, locked: false, res: null, practice: false, say: "" }, reacted = {}, fileOpen = false;
-  const WORKPH = ["quiz", "bluff-write", "bluff-vote", "majority", "missions", "quip", "wager", "price"];
+  const WORKPH = ["quiz", "bluff-write", "bluff-vote", "majority", "missions", "quip", "wager", "price", "myrate"];
   let M = null; // active mission: {id, m, step, wrong, hints, heat, start, practice, zoom, fb, hint, danger, choiceOk}
   const inp = (f, val) => B.set(rp(`inputs/${me}/${f}`), val);
   B.onConnected(c => { connected = c; paintHead(); });
@@ -189,6 +190,8 @@ window.GTO_PLAYER = async function () {
     } else if (ph === "awards") {
       const mine = (v.list || []).slice(0, (v.i ?? -1) + 1).filter(a => a.u === me);
       d = `<div class="card dockcard"><div class="tc-k">Your awards so far</div>${mine.length ? mine.map(a => `<div class="awmine rise"><b>${E_(a.t)}</b><span class="dim">${E_(a.d)}</span></div>`).join("") : '<p class="dim">Yours is coming. Everyone gets one.</p>'}</div>`;
+    } else if (ph === "myrate") {
+      d = `<div class="card dockcard" style="text-align:left"><span class="dim">Chapter 7 · Your school's prices</span><b style="font-size:19px;display:block;margin-top:4px">Type your school's 50-minute price on the left. It stays on your screen.</b>${lastDelta()}</div>`;
     } else if (ph === "cast" || ph === "price" || ph === "price-results") {
       d = `<div class="card dockcard" style="text-align:left"><span class="dim">Chapter 7 · The Big Score</span><b style="font-size:19px;display:block;margin-top:4px">${ph === "cast" ? "Meet the family on the left. Everyone your host introduces goes into your Family file." : ph === "price" ? "Price the family on the left: one preset per child, then lock it in." : "Results on the left."}</b>${famBtn()}${lastDelta()}</div>`;
     }
@@ -209,6 +212,7 @@ window.GTO_PLAYER = async function () {
     if (ph === "bluff-vote") { const own = String(myPriv.own || "").split(":"), voted = myInputs["v" + v.qi]; o.ownId = own[0] == String(v.qi) ? own[1] : ""; o.sel = sel.v || voted; o.locked = !!voted; }
     if (ph === "quip" || ph === "quip-result") { o.voted = myInputs["qv" + v.i]; o.locked = myPriv.qmine === v.i || !!o.voted; }
     if (ph === "wager" || ph === "wager-reveal") { o.sel = sel.a ?? myInputs.ha; o.locked = myInputs.ha != null; }
+    if (ph === "myrate") o.myrateHTML = myrateHTML();
     if (ph === "price") { if (myInputs.pm_lock && !PM.locked && !PM.practice) { PM.locked = true; try { PM.picks = JSON.parse(myInputs.pm_lock); } catch (e) {} PM.res = C.price.grade(PM.picks); } o.priceHTML = G.priceMachineHTML(PM.picks, PM.locked, PM.res, PM.say); }
     return o;
   }
@@ -252,6 +256,36 @@ window.GTO_PLAYER = async function () {
   // Correct click → green box + NICE! → the real resulting screen, with the next objective. No Continue button.
   // Wrong click → a note along the bottom (controls stay usable); consequence screens get a "Put it back" button.
   const mkey = id => `gto-m-${ROOM}-${me}-${id}`; // localStorage: survives closing and reopening the tab
+  // Your school's prices: the rate never leaves this screen; only "done" and how many checks were right are sent.
+  const money_ = v => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function mrOptions(pl, k, i) {
+    const M = C.myrate, alt = { s3a: ["s3", "s2a", "ach"], s2: ["s2a", "none", "s3"] }[k] || ["none", "ach", "s3"], vals = [...new Set([k].concat(alt).map(x => M.at(pl, x)))];
+    const ord = vals.map((v, j) => [v, (j * 7 + i * 3 + Math.round(pl)) % 5]).sort((a, b) => a[1] - b[1]).map(x => x[0]); return ord;
+  }
+  function myrateHTML() {
+    const M = C.myrate, n = parseFloat(String(MR.rate).replace(/[^0-9.]/g, "")), ok = n >= 20 && n <= 400, pl = ok ? M.plan(n, MR.incl) : 0;
+    const head = `<div class="card mrcard"><div class="tc-k">${E_(M.title)} · only on your screen</div><label class="mrin"><b>${E_(M.ask)}</b>
+      <span class="mrrow"><span class="mrdollar">$</span><input id="mrrate" inputmode="decimal" autocomplete="off" placeholder="100.00" value="${E_(MR.rate)}" ${MR.sent ? "disabled" : ""}></span></label>
+      <div class="seg" role="group"><button class="chip ${MR.incl ? "" : "on"}" data-mri="0" ${MR.sent ? "disabled" : ""}>Before the card fee</button><button class="chip ${MR.incl ? "on" : ""}" data-mri="1" ${MR.sent ? "disabled" : ""}>Card fee included (as in Opus1)</button></div>
+      <span class="dim" style="font-size:13px">${E_(M.help)}</span></div>`;
+    if (!ok) return `<div class="mrwrap">${head}<p class="dim">Type your price to see your school's table.</p></div>`;
+    const base = MR.incl ? M.at(pl, "ach") : n;
+    const table = `<div class="card"><div class="tc-k">Every preset at your school · per 50-minute lesson</div><p class="dim" style="margin:2px 0 8px">Tuition ${money_(base)} · Opus1 plan price ${money_(pl)} (card fee included)</p><table class="mrtab">${M.rows.map(([k, l]) => `<tr><td>${E_(l)}</td><td>${money_(M.at(pl, k))}</td></tr>`).join("")}</table></div>`;
+    const qs = M.checks.map(([k, q], i) => { const right = M.at(pl, k), picked = MR.a[i];
+      return `<div class="card mrq"><b>${i + 1}. ${E_(q)}</b><div class="mropts">${mrOptions(pl, k, i).map(v => `<button class="chip ${picked === v ? (MR.sent ? (v === right ? "good" : "bad") : "on") : (MR.sent && v === right ? "good" : "")}" data-mra="${i}" data-v="${v}" ${MR.sent ? "disabled" : ""}>${money_(v)}</button>`).join("")}</div>
+        ${MR.sent ? `<span class="dim">${picked === right ? "✅ Right." : `The answer: ${money_(right)}.`} ${k === "s3a" ? "3 students + ACH = 10% off the tuition." : "2 students by card = 5% off the price with the card fee."}</span>` : ""}</div>`; }).join("");
+    const all = M.checks.every((_, i) => MR.a[i] != null);
+    return `<div class="mrwrap">${head}${table}${qs}${MR.sent ? `<div class="pill" style="justify-self:start">✅ Sent: your host sees “done”, never your prices.</div>` : `<button class="btn go" id="mrsend" ${all ? "" : "disabled"}>Check my answers</button>`}</div>`;
+  }
+  document.addEventListener("input", e => { if (e.target.id === "mrrate") { MR.rate = e.target.value; const pos = e.target.selectionStart; draw(); const el = document.getElementById("mrrate"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) {} } } });
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-mri],[data-mra],#mrsend"); if (!t || MR.sent) return;
+    if (t.dataset.mri != null) { MR.incl = t.dataset.mri === "1"; MR.a = {}; }
+    else if (t.dataset.mra != null) MR.a[t.dataset.mra] = Number(t.dataset.v);
+    else { const M = C.myrate, n = parseFloat(String(MR.rate).replace(/[^0-9.]/g, "")), pl = M.plan(n, MR.incl), right = M.checks.filter(([k], i) => MR.a[i] === M.at(pl, k)).length;
+      MR.sent = true; inp("mr", JSON.stringify({ right })); if (right === 2) { G.sfx.nice(); G.cameo("karen", "In writing, with the right prices. Thank you!", null, true); } else G.cameo("karen", "Hmm. Let's check that table again.", null, false); }
+    draw();
+  });
   function helpCard() {
     const asked = myInputs.help, done = asked && (myPriv.helped || 0) >= asked;
     return `<div class="helpbox">${asked && !done ? `<b>✋ Your host knows you'd like help.</b><span class="dim">They'll be with you shortly.</span><button class="btn ghost sm" id="phelpx">Never mind</button>` : `${done ? `<span class="dim">👍 Your host is on it.</span>` : ""}<button class="btn ghost sm" id="phelp">✋ Ask for help</button><span class="dim" style="font-size:12px">Only your host sees this.</span>`}</div>`;

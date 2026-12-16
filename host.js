@@ -109,6 +109,7 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "podium") { S.phase = "podium"; S.view = { rev: 0, rank: rankList() }; }
     if (s.t === "cast") { S.phase = "cast"; S.view = { fam: s.fam, stage: 0, spot: "", shown: [] }; }
     if (s.t === "price") { S.phase = "price"; S.view = { n: 0, start: B.now() }; }
+    if (s.t === "myrate") { S.phase = "myrate"; S.view = { n: 0 }; }
     if (s.t === "aura") { S.phase = "aura"; S.view = auraView(); }
     if (s.t === "awards") { S.phase = "awards"; S.view = { i: -1, list: awardList() }; }
     if (s.t === "finale") { S.phase = "finale"; S.view = finaleView(); }
@@ -166,6 +167,13 @@ window.GTO_HOST = async function runHost() {
       flush(); save();
     } else if (ph === "quip") { const pr = E.pairs[v.i]; if (!pr) return; const voters = here.filter(u => u !== pr.a && u !== pr.b); v.tot = voters.length; v.n = voters.filter(u => inp(u, "qv" + v.i)).length; save(); if (voters.length && v.n >= voters.length) next(ph); }
     else if (ph === "wager") { v.n = here.filter(u => inp(u, "ha") != null).length; save(); if (all && v.n >= all) next(ph); }
+    else if (ph === "myrate") {
+      // Each player checks their own school's prices. Only "done" and the score reach the host: never their rate.
+      E.mrDone = E.mrDone || {};
+      active().forEach(u => { const r = inp(u, "mr"); if (!r || E.mrDone[u]) return; E.mrDone[u] = 1; let k = 0; try { k = JSON.parse(r).right || 0; } catch (e) {}
+        stat(u).asked += 2; stat(u).right += k; if (k) { add(u, 150 * k, k === 2 ? "Your school's prices: both right!" : "Your school's prices: 1 of 2 right"); aura(u, 10 * k, "Knows their own school's prices"); } else note(u, 0, "Check your table: the answers are on your screen."); });
+      v.tot = here.length; v.n = here.filter(u => inp(u, "mr")).length; flush(); save();
+    }
     else if (ph === "price") {
       // Each player locks in their own picks; the first lock is scored once. Right first time: full coins and Aura.
       E.priceDone = E.priceDone || {};
@@ -312,6 +320,7 @@ window.GTO_HOST = async function runHost() {
     else if (ph === "finale") return;
     else if (ph === "cast") { if ((S.view.stage || 0) < 2) { S.view.stage = (S.view.stage || 0) + 1; S.view.spot = ""; } else return advance(); }
     else if (ph === "price") { S.phase = "price-results"; S.view = priceResults(); }
+    else if (ph === "myrate") return advance();
     else if (ph === "price-results") return advance();
     else if (ph === "aura") return advance();
     else if (ph === "awards") { if ((S.view.i ?? -1) + 1 < (S.view.list || []).length) S.view.i = (S.view.i ?? -1) + 1; else return advance(); }
@@ -334,6 +343,7 @@ window.GTO_HOST = async function runHost() {
     if (s.t === "quip") return E.pairs.map((_, i) => "qv" + i);
     if (s.t === "wager") return ["ha", "hw"];
     if (s.t === "price") return ["pm_lock", "pm"];
+    if (s.t === "myrate") return ["mr"];
     return [];
   }
   async function restartStep() {
@@ -342,6 +352,7 @@ window.GTO_HOST = async function runHost() {
     if (Object.keys(upd).length) await B.update(rp(ROOM, "inputs"), upd);
     if (s.t === "missions") Object.keys(E.awarded).forEach(k => { if (s.ids.some(id => k.endsWith("|" + id))) delete E.awarded[k]; });
     if (s.t === "price") E.priceDone = {};
+    if (s.t === "myrate") E.mrDone = {};
     if (s.t === "bluff") { delete E.truthHit[s.q]; delete E.struck[s.q]; }
     if (s.t === "chapter" && E.crates) delete E.crates[s.n];
     if (E.snap && E.snap.step === S.step) { Object.entries(E.snap.coins).forEach(([u, c]) => { if (S.coins[u] != null) S.coins[u] = c; }); E.streak = Object.assign({}, E.snap.streak || {}); E.stats = JSON.parse(JSON.stringify(E.snap.stats || {})); }
@@ -446,6 +457,7 @@ window.GTO_HOST = async function runHost() {
     if (st.phase === "bluff-vote") { const own = String(bot.mine.own || "").split(":")[1], opts = (v.opts || []).filter(o => o.id !== own); if (opts.length) { const ms = G.rnd(800, 5000); w("c" + v.qi, G.rnd(1, 3), ms - 100); w("v" + v.qi, G.shuffle(opts)[0].id, ms); } }
     if (st.phase === "majority") { const ms = G.rnd(800, 5000); const k = C.majority.options.length - 1; w("mf", G.rnd(0, k), ms - 200); w("mc", 1, ms - 100); w("mp", G.rnd(0, k), ms); }
     if (st.phase === "missions") (v.ids || []).forEach(id => { const ms = G.rnd(12000, 45000); w("mp_" + id, 1, G.rnd(1000, 4000)); w("ms_" + id, ["done", ms, G.rnd(0, 2), G.rnd(0, 1), G.rnd(0, 2), G.rnd(0, 1)].join("|"), ms); });
+    if (st.phase === "myrate") w("mr", JSON.stringify({ right: Math.random() < .7 ? 2 : 1 }), G.rnd(4000, 15000));
     if (st.phase === "price") { const pk = () => Math.random() < .6 ? "s3a" : G.shuffle(["s3", "ach", "s2a", "none"])[0], L = { slayla: pk(), rizz: pk(), yap: pk() }, ms = G.rnd(5000, 20000); w("pm", JSON.stringify(L), ms - 2000); w("pm_lock", JSON.stringify(L), ms); }
     if (st.phase === "quip" && bot.mine.qmine !== v.i) w("qv" + v.i, Math.random() < .5 ? "a" : "b");
     if (st.phase === "wager") { const ms = G.rnd(800, 6000), c = st.coins?.[bot.uid] ?? G.START; w("hw", Math.floor(G.rnd(0, Math.max(0, c - G.FLOOR)) / 50) * 50, ms - 100); w("ha", Math.random() < .7 ? C.wager.answer : G.rnd(0, 3), ms); }
@@ -464,18 +476,19 @@ window.GTO_HOST = async function runHost() {
   function openSeat(w, h, extra = "") { seat++; try { sessionStorage.setItem("gto-seat", seat); } catch (e) {} window.open(`${base}?room=${ROOM}${LOCALQ}&seat=${seat}${extra}`, "gto-seat-" + seat, `width=${w},height=${h}`); }
   function nextLabel() {
     const v = S.view;
-    return ({ lobby: "Start the game ▶", chapter: "Start the chapter ▶", teach: (v.i + 1 < v.of ? "Next slide ▶" : "Continue ▶"), quiz: "Reveal answer ▶", "quiz-reveal": (v.i + 1 < v.of ? "Next question ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End mission round ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: ((v.rev || 0) < 3 ? "Reveal next place ▶" : "Roll the credits ▶"), standings: "Continue ▶", finale: "🎬 That's a wrap", cast: ((v.stage || 0) === 0 ? "Add the third child ▶" : (v.stage || 0) === 1 ? "Reveal Slayla ▶" : "Explain the discounts ▶"), price: "Reveal the results ▶", "price-results": "Continue ▶", aura: "Award ceremony ▶", awards: ((v.i ?? -1) + 1 < (v.list || []).length ? ((v.i ?? -1) < 0 ? "First award ▶" : "Next award ▶") : "Roll the credits ▶") })[S.phase] || "Next ▶";
+    return ({ lobby: "Start the game ▶", chapter: "Start the chapter ▶", teach: (v.i + 1 < v.of ? "Next slide ▶" : "Continue ▶"), quiz: "Reveal answer ▶", "quiz-reveal": (v.i + 1 < v.of ? "Next question ▶" : "Continue ▶"), "bluff-write": "Close fakes, start voting ▶", "bluff-vote": "Close voting, reveal ▶", "bluff-reveal": (v.rev < (v.order || []).length ? "Reveal next answer ▶" : "Show the real feature ▶"), learn: "Continue ▶", majority: "Close voting, reveal ▶", "majority-reveal": "Show the winner's feature ▶", missions: "End mission round ▶", quip: "Close voting ▶", "quip-result": "Next face-off ▶", "wager-bonus": "Start the last score ▶", wager: "Lock wagers, reveal ▶", "wager-reveal": "To the podium ▶", podium: ((v.rev || 0) < 3 ? "Reveal next place ▶" : "Roll the credits ▶"), standings: "Continue ▶", finale: "🎬 That's a wrap", cast: ((v.stage || 0) === 0 ? "Add the third child ▶" : (v.stage || 0) === 1 ? "Reveal Slayla ▶" : "Explain the discounts ▶"), price: "Reveal the results ▶", myrate: "On to the Price Machine ▶", "price-results": "Continue ▶", aura: "Award ceremony ▶", awards: ((v.i ?? -1) + 1 < (v.list || []).length ? ((v.i ?? -1) < 0 ? "First award ▶" : "Next award ▶") : "Roll the credits ▶") })[S.phase] || "Next ▶";
   }
   /* ---------- who's done, who's stuck, who asked for help (host and phone only; never on the shared screen) ---------- */
   function isDone(u) {
     const v = S.view || {}, ph = S.phase;
     if (ph === "quiz") return inp(u, qf(v)) != null; if (ph === "bluff-write") return !!inp(u, "b" + v.qi); if (ph === "bluff-vote") return !!inp(u, "v" + v.qi);
     if (ph === "majority") return inp(u, "mp") != null; if (ph === "missions") return (v.ids || []).every(id => inp(u, "ms_" + id)); if (ph === "quip") { const pr = E.pairs[v.i] || {}; return pr.a === u || pr.b === u || !!inp(u, "qv" + v.i); }
-    if (ph === "wager") return inp(u, "ha") != null; if (ph === "price") return !!inp(u, "pm_lock"); return false;
+    if (ph === "wager") return inp(u, "ha") != null; if (ph === "price") return !!inp(u, "pm_lock"); if (ph === "myrate") return !!inp(u, "mr"); return false;
   }
   function statusOf(u) {
     const v = S.view || {}, ph = S.phase;
     if (ph === "missions") { const id = (v.ids || []).find(i => !inp(u, "ms_" + i)); if (!id) return "done"; const m = G.mission(id), st = inp(u, "mp_" + id); return st == null ? "not started" : `${m.title} · step ${Number(st) + 1}/${m.steps.length}`; }
+    if (ph === "myrate") return inp(u, "mr") ? "done" : "working";
     if (ph === "price") { const L = inp(u, "pm_lock"); if (L) { const r = C.price.grade(L); return r.right ? (r.first ? "right first time" : "right") : "locked in"; } const pk = inp(u, "pm"); let k = 0; try { k = Object.keys(JSON.parse(pk || "{}")).length; } catch (e) {} return k ? `${k} of 3 picked` : "reading"; }
     return isDone(u) ? "done" : "working";
   }
@@ -494,7 +507,7 @@ window.GTO_HOST = async function runHost() {
     const I = hostInfo(), v = S.view || {}, label = s => s ? (s.t === "chapter" ? `Chapter ${s.n}: ${s.title}` : s.t) : "";
     const dg = { at: 0, room: ROOM, phase: S.phase, mode: I.mode, cue: I.cue, sub: I.sub || "", say: I.say || [], answer: I.answer || "", see: I.see || "", ctx: I.ctx || [], next: I.next, canBack: I.canBack, ready: !!I.ready,
       paused: !!S.paused, endsAt: S.endsAt || 0, dur: S.dur || 0, step: S.step, of: C.script.length, date: S.gdate, test: TEST,
-      steps: C.script.map((s, i) => ({ i, l: (s.t === "chapter" ? `Chapter ${s.n}: ${s.title}` : s.t === "teach" ? "  Teach: " + (C.teach[s.deck] || {}).title : s.t === "quiz" ? "  " + (C.quiz[s.set] || {}).title : s.t === "missions" ? "  Missions: " + s.ids.map(id => G.mission(id).title).join(", ") : s.t === "cast" ? "  Meet the family" : s.t === "price" ? "  The Price Machine" : s.t === "bluff" ? "  Bluff round" : s.t === "quip" ? "  Quip face-offs" : s.t === "majority" ? "  Majority Rules" : s.t === "wager" ? "The Last Score" : s.t[0].toUpperCase() + s.t.slice(1)) })),
+      steps: C.script.map((s, i) => ({ i, l: (s.t === "chapter" ? `Chapter ${s.n}: ${s.title}` : s.t === "teach" ? "  Teach: " + (C.teach[s.deck] || {}).title : s.t === "quiz" ? "  " + (C.quiz[s.set] || {}).title : s.t === "missions" ? "  Missions: " + s.ids.map(id => G.mission(id).title).join(", ") : s.t === "cast" ? "  Meet the family" : s.t === "price" ? "  The Price Machine" : s.t === "myrate" ? "  Your school's prices" : s.t === "bluff" ? "  Bluff round" : s.t === "quip" ? "  Quip face-offs" : s.t === "majority" ? "  Majority Rules" : s.t === "wager" ? "The Last Score" : s.t[0].toUpperCase() + s.t.slice(1)) })),
       people: people(),
       mod: S.phase === "bluff-write" ? active().map(u => ({ u, e: players[u].emoji, t: inp(u, "b" + v.qi) || "", x: !!((E.struck[v.qi] || {})[u]) })).filter(x => x.t) : S.phase === "lobby" ? active().filter(u => inp(u, "qa")).map(u => ({ u, e: players[u].emoji, t: inp(u, "qa"), q: 1 })) : [],
       rejoins: Object.entries(inputs).filter(([u, x]) => x && x.rejoin && !players[u] && players[x.rejoin]).map(([u, x]) => ({ u, name: players[x.rejoin].name, emoji: players[x.rejoin].emoji })) };

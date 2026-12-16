@@ -7,7 +7,7 @@ const G = () => window.GTO;
 const strip = s => String(s || "").replace(/\s+/g, " ").trim();
 
 // Which phases are "players working" (they act on their own screens) and which are "regroup" (results, talk it through).
-const WORK = ["quiz", "bluff-write", "bluff-vote", "majority", "missions", "quip", "wager", "price"];
+const WORK = ["quiz", "bluff-write", "bluff-vote", "majority", "missions", "quip", "wager", "price", "myrate"];
 const REGROUP = ["quiz-reveal", "bluff-reveal", "majority-reveal", "quip-result", "wager-reveal", "standings", "price-results", "learn"];
 const modeOf = ph => WORK.includes(ph) ? "work" : REGROUP.includes(ph) ? "regroup" : "present";
 
@@ -83,6 +83,13 @@ function info(d) {
     else if (stage === 1) { o.cue = "Your turn: reveal the final boss"; o.sub = "One tap reveals her on every screen at once."; o.say = F.boss.build; }
     else { o.cue = "Final boss unlocked"; o.sub = "Let it land, then explain the discounts."; o.say = F.boss.after; }
     o.see = stage < 2 ? "The same screen. Each person you introduce goes into their Family file." : "The reveal. Slayla is added to their Family file.";
+  } else if (ph === "myrate") {
+    const done = v.n >= (v.tot ?? n) && n > 0;
+    o.cue = done ? "Everyone's done: on to the Price Machine" : `Players are working out their own school's prices · ${cnt(v.n, "done")}`;
+    o.ready = done;
+    o.say = ["Everyone types their own school's 50-minute price, privately.", "Their screen shows every preset at their price, then two quick checks.", "Rates never appear on the shared screen."];
+    o.answer = "3 students + ACH = 90% of the tuition (before the card fee). 2 students by card = 95% of the price with the card fee.";
+    o.see = "A box for their 50-minute price, their own table of every preset, then two quick questions.";
   } else if (ph === "price" || ph === "price-results") {
     const P = C.price;
     o.cue = ph === "price" ? (v.n >= (v.tot ?? n) && n ? "Everyone's ready: reveal the results" : `Players are completing the Price Machine · ${cnt(v.n, "locked in")}`) : "Regroup: talk through the results";

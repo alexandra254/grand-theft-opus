@@ -65,11 +65,11 @@ C.price = {
     { id: "ff", label: "Friends and family", pct: "15%" }, { id: "ffa", label: "Friends and family + ACH", pct: "17.48%" }],
   shown: Object.fromEntries(Object.entries(PCT).map(([k, p]) => [k, { 50: cents(113.3 * (1 - p / 100)), 25: cents(72.1 * (1 - p / 100)) }])),
   rules: [
-    ["The card fee is already in the price", "$113.30 is $110 plus 3% for card payments. A family paying by ACH (bank) gets a “+ ACH” preset, which brings it back to $110."],
+    ["The card fee is already in the price", "The plan price includes 3% for card payments. A family paying by ACH (bank) gets a “+ ACH” preset, which takes it back off."],
     ["One preset per student, by family size", "Students on the same family account: 2 → 5% off, 3 → 10%, 4+ → 15%, for every student. Three children → a “3 students” preset."],
     ["Only one discount per enrollment", "Each preset already combines family size and ACH. Friends and family (15%) is its own preset and never combines with the student presets. After one, Opus1 greys out Add Discount."]],
   notLike: "In iClassPro the card fee wasn't in the price and discounts were stacked. In Opus1 the fee is built in, and one preset does the whole job.",
-  brief: "Karen pays by ACH. Pick one preset for each child, then lock it in.",
+  brief: "Hogwarts test school prices: $113.30 for 50 minutes, $72.10 for 25 (card fee included). Karen pays by ACH. Pick one preset for each child, then lock it in.",
   idle: "Go on then. Price us. I'm watching.", stageIdle: "Slayla is watching every screen. (Not really. But act like it.)",
   mistakeLabel: { none: "No discount at all", ach: "ACH only", s2: "2 students", s2a: "2 students + ACH", s3: "3 students (the card version)", s4: "4+ students", s4a: "4+ students + ACH", ff: "Friends and family", ffa: "Friends and family + ACH", mixed: "Different presets for different children" },
   roast: {
@@ -120,6 +120,7 @@ S.splice(at(x => x.t === "majority"), 0,
   { t: "chapter", n: 7, title: "The Big Score", goal: "Enroll a family of three with the right payer and the right discount.", area: "clients" },
   { t: "cast", fam: "bachtalk" },
   { t: "teach", deck: "discounts" },
+  { t: "myrate" },
   { t: "price" },
   { t: "missions", ids: ["bigscore"] });
 S.forEach(x => { if (x.t === "quip" || x.t === "majority") delete x.opt; });
@@ -182,15 +183,35 @@ C.teach.profiles = { title: "Family profiles", slides: [
 
 /* ---------- Chapter 7 teaching: the discount rules (the Price Machine slide) ---------- */
 C.teach.discounts = { title: "Discounts in 3 rules", slides: [
-  { title: "Discounts in 3 rules", tag: "Tested in Hogwarts", points: [
-    ["💳", "The card fee is already in the price: $113.30 is $110 plus 3%. Families who pay by ACH (bank) get the “+ ACH” version of their preset, back to $110."],
-    ["👨‍👩‍👧‍👦", "One preset per student, by family size: 2 students 5% off, 3 students 10%, 4+ students 15%, for every student on the same family account."],
-    ["☝️", "Only one discount per enrollment. Friends and family (15%) is its own preset and doesn't combine with the student presets. In iClassPro discounts stacked; here one preset does the whole job."]] },
-  { img: "shots/n/bt-quote3a.png", title: "What the right answer looks like", tag: "Tested in Hogwarts",
-    text: "Slayla's quote with “3 students + ACH”: the discount line, the new total, and Add Discount greyed out. Each 50-minute lesson comes to $99.00, and Yappachino's 25 minutes to $63.00.",
+  { title: "Discounts in 3 rules", tag: "Example: a $100 lesson", points: [
+    ["💳", "The 3% card fee is already in the price. A $100 lesson shows as $103 in Opus1. A family paying by ACH (bank) gets the “+ ACH” version of their preset, which takes it back to $100."],
+    ["👨‍👩‍👧‍👦", "Siblings: one preset per student, by family size. 2 students 5% off, 3 students 10%, 4+ students 15%, for every student on the same family account. Three children paying by ACH: $90 each."],
+    ["☝️", "Only one discount per enrollment. Friends and family (15%) is its own preset and doesn't combine with the sibling presets. In iClassPro discounts stacked; here one preset does the whole job."]] },
+  { title: "The $100 lesson, every preset", tag: "Example: a $100 lesson", points: [
+    ["💳", "No discount: $103.00 by card · ACH: $100.00"],
+    ["2️⃣", "2 students: $97.85 by card · $95.00 with ACH"],
+    ["3️⃣", "3 students: $92.70 by card · $90.00 with ACH"],
+    ["4️⃣", "4+ students or friends and family: $87.55 by card · $85.00 with ACH"],
+    ["🏫", "Next: you'll work out your own school's prices, privately, on your own screen."]] },
+  { img: "shots/n/bt-quote3a.png", title: "What it looks like in Opus1", tag: "Tested in Hogwarts",
+    text: "Slayla's quote in our Hogwarts test school ($113.30 lessons) with “3 students + ACH”: the discount line, the new total, and Add Discount greyed out. Each 50-minute lesson comes to $99.00.",
     marks: [{ x: 320, y: 306, n: 1, t: "The discount: 3 students + ACH" }, { x: 680, y: 361, n: 2, t: "Add Discount: greyed out after one" }, { x: 640, y: 385, n: 3, t: "Total due for the month" }] }
 ] };
 
+/* ---------- Your school's prices: each director enters their own 50-minute rate (private, never shown to others) ---------- */
+C.myrate = {
+  title: "Your school's prices",
+  ask: "Your school's 50-minute lesson price",
+  help: "Enter the tuition before the card fee (like $100), or switch to the price Opus1 shows with the card fee included (like $103).",
+  rows: [["none", "No discount"], ["ach", "ACH only"], ["s2", "2 students"], ["s2a", "2 students + ACH"], ["s3", "3 students"], ["s3a", "3 students + ACH"], ["s4", "4+ students"], ["s4a", "4+ students + ACH"], ["ff", "Friends and family"], ["ffa", "Friends and family + ACH"]],
+  // Two quick checks built from the player's own price: [preset, question]
+  checks: [["s3a", "A family enrolls 3 children and pays by ACH. What does each 50-minute lesson cost at your school?"],
+           ["s2", "A family enrolls 2 children and pays by card. What does each 50-minute lesson cost?"]],
+  stage: "Everyone is working out their own school's prices. Rates stay on their own screen."
+};
+// price of a preset at a given plan price (card fee included), rounded to the cent like Opus1
+C.myrate.at = (plan, k) => cents(plan * (1 - PCT[k] / 100));
+C.myrate.plan = (n, incl) => incl ? cents(n) : cents(n * 1.03);
 /* ---------- Chapter 6 checks ---------- */
 C.quiz.profiles = { title: "Check: family profiles", needs: ["profiles"], items: [
   { kind: "scenario", who: "dash", prompt: "Dash Major rings: “I want to sign up Minnie's twin, Mezzo.” Minnie is already a student. What do you do first?", options: ["Search “Major” and open Dash's profile", "Hover Clients › Add Client… and type Mezzo's details", "Add Mezzo as a dependent on Minnie's profile", "Ask Dash to fill in a new registration form"], a: 0,

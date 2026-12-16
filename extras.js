@@ -175,6 +175,13 @@ G.renderMain = (S, players, o = {}) => {
       <div class="lanesum"><h3>The Price Machine</h3><div class="pmrules">${P.rules.map((r, i) => `<div class="pr"><span class="n">${i + 1}</span><div><b>${E(r[0])}</b><span class="dim">${E(r[1])}</span></div></div>`).join("")}</div></div>
       <div class="slaybox"><div class="f">${G.face("slayla")}</div><div class="s">${E(P.stageIdle)}</div></div></div>`;
   }
+  if (ph === "myrate") {
+    if (P_) return o.myrateHTML || "";
+    const M = C.myrate, pl = M.plan(100, false), n = Object.keys(players).length;
+    return `<div class="pboard"><div class="pbig"><div class="ring" style="--p:${(v.n || 0) / Math.max(1, v.tot ?? n) * 100}"><b>${v.n || 0}/${v.tot ?? n}</b><span>done</span></div><div class="dim" style="text-align:center">${E(M.stage)}</div></div>
+      <div class="lanesum"><h3>${E(M.title)}</h3><p class="dim" style="margin:-4px 0 10px">The $100 example: what each preset costs per 50-minute lesson.</p><table class="mrtab">${M.rows.map(([k, l]) => `<tr><td>${E(l)}</td><td>${money(M.at(pl, k))}</td></tr>`).join("")}</table></div>
+      <div class="slaybox"><div class="f">${G.face("karen")}</div><div class="s">Karen: “I'd like that in writing. With my school's prices.”</div></div></div>`;
+  }
   if (ph === "price-results") {
     const t = v.top, roast = t ? P.roast[t.k] : null;
     return `<div class="presults"><div class="rtitle">The results</div>
