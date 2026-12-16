@@ -62,7 +62,7 @@ window.GTO_HOST = async function runHost() {
   B.onConnected(c => { connected = c; render(); });
   const wasOn = {};
   B.on(rp(ROOM, "players"), v => {
-    players = {}; Object.entries(v || {}).forEach(([u, p]) => { if (p && p.name) players[u] = p; }); // ignore half-written records
+    players = {}; Object.entries(v || {}).forEach(([u, p]) => { if (p && p.name && !(E.remotes || {})[u]) players[u] = p; }); // ignore half-written records; your phone remote never counts as a player
     Object.keys(players).forEach(u => { const on = online(u); if (on && wasOn[u] === false && S.away[u]) delete S.away[u]; wasOn[u] = on; }); // back online: counted again
     Object.keys(S.away).forEach(u => { if (!players[u]) delete S.away[u]; });
     Object.keys(players).forEach(u => { if (S.coins[u] == null) S.coins[u] = G.START; if (E.qp[u] == null) { E.order.push(u); E.qp[u] = Math.floor((E.order.length - 1) / 2) % C.quipPrompts.length; B.set(`rooms/${ROOM}/private/${u}/qp`, E.qp[u]); } });
@@ -74,8 +74,8 @@ window.GTO_HOST = async function runHost() {
     inputs = v || {};
     // Phone remote: a device that opened the private pairing link becomes a remote; its commands drive the game.
     Object.entries(inputs).forEach(([u, x]) => {
-      if (!x || players[u]) return;
-      if (x.pair && x.pair === E.rk && !E.remotes[u]) { E.remotes[u] = B.now(); save(); G.toast("📱 Phone remote connected"); }
+      if (!x) return; // a phone that also joined as a player in this room can still become the remote
+      if (x.pair && x.pair === E.rk && !E.remotes[u]) { E.remotes[u] = B.now(); if (players[u]) { delete players[u]; delete S.away[u]; } save(); G.toast("📱 Phone remote connected"); pushRemote(); if (MODE === "setup") render(); }
       const c = x.cmd; if (E.remotes[u] && c && c.n && c.n !== lastCmd[u]) { const first = lastCmd[u] === undefined; lastCmd[u] = c.n; if (!first || B.now() - (c.at || 0) < 4000) runCmd(c); }
     });
     Object.keys(inputs).forEach(u => { if (players[u]) { const j = JSON.stringify(Object.assign({}, inputs[u], { help: 0 })); if (lastIn[u] !== undefined && j !== lastIn[u]) lastAct[u] = B.now(); } });

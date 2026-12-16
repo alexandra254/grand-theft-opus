@@ -9,7 +9,7 @@ window.GTO_REMOTE = async function () {
   document.body.classList.add("remotebody");
   if (!ROOM || !K) { app.innerHTML = `<div class="rwrap"><h1 class="logo" style="font-size:40px">Grand Theft<small>Opus</small></h1><div class="card">This is the host's phone remote. Open it from the QR code on the host's setup screen.</div></div>`; return; }
   app.innerHTML = `<div class="rwrap"><h1 class="logo" style="font-size:40px">Grand Theft<small>Opus</small></h1><div class="card"><span class="dot"></span> Connecting to room <b>${E_(ROOM)}</b>…</div></div>`;
-  const me = await B.init();
+  const me = await B.init(), T0 = Date.now();
   await B.set(`rooms/${ROOM}/inputs/${me}/pair`, K);
   let D = null, connected = true, openJump = false, confirmAt = 0, lastHTML = "";
   const cmd = (c, a) => { B.set(`rooms/${ROOM}/inputs/${me}/cmd`, { c, a: a ?? null, n: Date.now() + "-" + Math.random().toString(36).slice(2, 6), at: B.now() }); if (navigator.vibrate) navigator.vibrate(15); };
@@ -20,7 +20,7 @@ window.GTO_REMOTE = async function () {
   function timer() { if (!D || (!D.endsAt && !D.paused)) return ""; const r = D.paused ? 0 : Math.max(0, D.endsAt - B.now()); return D.paused ? "Paused" : `${Math.floor(r / 60000)}:${String(Math.floor(r / 1000) % 60).padStart(2, "0")} left`; }
   const M = { present: ["PRESENT", "m-present"], work: ["PLAYERS WORKING", "m-work"], regroup: ["REGROUP", "m-regroup"] };
   function draw() {
-    if (!D) { app.innerHTML = `<div class="rwrap"><h1 class="logo" style="font-size:40px">Grand Theft<small>Opus</small></h1><div class="card grid"><b>Waiting for the host tab…</b><span class="dim">Keep the host screen open on your computer. This phone connects as soon as it's there.</span></div></div>`; lastHTML = ""; return; }
+    if (!D) { app.innerHTML = `<div class="rwrap"><h1 class="logo" style="font-size:40px">Grand Theft<small>Opus</small></h1><div class="card grid"><b>Waiting for the host tab…</b><span class="dim">Keep the host screen open on your computer. This phone connects as soon as it's there.</span>${B.now() - T0 > 10000 ? `<span class="dim">Still waiting? Check the host screen on your computer shows room <b>${E_(ROOM)}</b>. If you opened the host link again, it made a new room: scan the new QR code.</span>` : ""}</div></div>`; setTimeout(() => { if (!D) draw(); }, 10500); lastHTML = ""; return; }
     const m = M[D.mode] || M.present, help = D.people.filter(p => p.help), stuck = D.people.filter(p => p.stuck && !p.help);
     const work = D.mode === "work", doneN = D.people.filter(p => p.done).length;
     const html = `<div class="rwrap">
