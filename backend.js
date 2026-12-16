@@ -2,6 +2,9 @@
 // GTO_BACKEND is this page's own client. GTO_BACKEND.client(name) makes an extra, independent client
 // (used for test seats and bot players) with its own anonymous identity on the same database.
 window.GTO_BACKEND = (function () {
+  // The game server rejects any write that contains an undefined value (it would silently stall the game),
+  // so every write drops undefined fields first. The test mode does the same, so tests match the real server.
+  const clean = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
   const params = new URLSearchParams(location.search);
   const LOCAL = params.has("local") || !window.GTO_FIREBASE;
   const SEAT = (params.get("seat") || "").replace(/[^0-9a-z]/gi, "").slice(0, 8);
@@ -35,7 +38,7 @@ window.GTO_BACKEND = (function () {
       init: async () => uid, uid: () => uid, now: () => Date.now(),
       onConnected: cb => { cb(true); return () => {}; },
       get: async p => getPath(read(), p) ?? null,
-      set: (p, v) => locked(() => { const db = read(); setPath(db, p, v); writeLocal(db); }),
+      set: (p, v) => locked(() => { const db = read(); setPath(db, p, clean(v)); writeLocal(db); }),
       update: (p, obj) => locked(() => { const db = read(); Object.entries(obj).forEach(([k, v]) => setPath(db, p + "/" + k, v)); writeLocal(db); }),
       remove: p => locked(() => { const db = read(); setPath(db, p, null); writeLocal(db); }),
       on: (p, cb) => { const s = { path: p, cb, last: undefined }; localSubs.push(s); setTimeout(notifyLocal, 0); return () => { const i = localSubs.indexOf(s); if (i >= 0) localSubs.splice(i, 1); }; },
@@ -70,7 +73,7 @@ window.GTO_BACKEND = (function () {
       uid: () => uid, now: () => Date.now() + offset,
       onConnected: cb => { const r = db.ref(".info/connected"); const h = s => cb(!!s.val()); r.on("value", h); return () => r.off("value", h); },
       get: async p => (await db.ref(p).get()).val(),
-      set: (p, v) => db.ref(p).set(v), update: (p, obj) => db.ref(p).update(obj), remove: p => db.ref(p).remove(),
+      set: (p, v) => db.ref(p).set(clean(v)), update: (p, obj) => db.ref(p).update(clean(obj)), remove: p => db.ref(p).remove(),
       on: (p, cb) => { const r = db.ref(p); const h = s => cb(s.val()); r.on("value", h); return () => r.off("value", h); },
       claim: async (p, me) => (await db.ref(p).transaction(cur => (cur === null || cur === me ? me : undefined))).committed,
       // Online/offline marker on a player record: on:true while connected; the server flips it to on:false if the tab
