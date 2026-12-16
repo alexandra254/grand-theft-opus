@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Inter:wght@400;600;800&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/theme.css?v=gto-1216">
+<link rel="stylesheet" href="assets/theme.css?v=gto-1216b">
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;min-height:100%}
@@ -509,23 +509,34 @@ body.remotebody{overflow:auto}
 .famstage .char.still{animation:none}
 html{background:var(--bg)}
 @media (max-width:900px){.pm{grid-template-columns:1fr!important}.pm .lanes{grid-template-columns:1fr!important}.pm .totals{grid-template-columns:1fr!important;justify-items:start}.pm .lane{min-width:0}}
+.zv{position:fixed;inset:0;z-index:96;background:#0b0716;display:grid;grid-template-rows:auto 1fr auto;user-select:none;-webkit-user-select:none}
+.zvbar{display:flex;align-items:center;gap:14px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}.zvbar b{font-size:18px}.zvtip{flex:1;font-size:13px;min-width:180px}
+.zvctl{display:flex;align-items:center;gap:6px}#zvpct{min-width:54px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
+.zvb{background:#2a1e45;color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:8px 13px;font:800 16px Inter,sans-serif;cursor:pointer;min-width:42px}.zvb:disabled{opacity:.35;cursor:default}.zvx{background:var(--gold);color:#1a0f2c;border-color:var(--gold)}
+.zvport{position:relative;overflow:hidden;cursor:grab;touch-action:none;margin:10px;border-radius:12px;background:#120b20}.zvport.grab{cursor:grabbing}
+.zvcont{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}.zvcont img{display:block;max-width:none;pointer-events:none;border-radius:4px}
+.zvmk{position:absolute;inset:0;pointer-events:none}.zvmk .zvm{position:absolute;pointer-events:auto;cursor:pointer;border:0;width:34px;height:34px;font-size:18px;animation:none}
+.zvlist{display:flex;gap:8px;overflow-x:auto;padding:0 10px 10px}.zvlist button{display:flex;align-items:center;gap:8px;white-space:nowrap;background:#2a1e45;color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:6px 12px 6px 6px;font:700 14px Inter,sans-serif;cursor:pointer}
+.zvlist button.on{border-color:var(--gold);background:#ffc83a22}.zvlist .zvall{padding-left:12px}
+.tshot .mk{cursor:zoom-in}.teach .mlist li{cursor:zoom-in}.teach .mlist li:hover{color:var(--gold)}
 </style>
 </head>
 <body>
 <div id="app"><div class="wrap"><h1 class="logo">Grand Theft<small>Opus</small></h1><p class="dim">Loading…</p></div></div>
-<script src="config.js?v=gto-1216"></script>
-<script src="content.js?v=gto-1216"></script>
-<script src="content2.js?v=gto-1216"></script>
-<script src="backend.js?v=gto-1216"></script>
+<script src="config.js?v=gto-1216b"></script>
+<script src="content.js?v=gto-1216b"></script>
+<script src="content2.js?v=gto-1216b"></script>
+<script src="backend.js?v=gto-1216b"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-<script src="core.js?v=gto-1216"></script>
-<script src="art.js?v=gto-1216"></script>
-<script src="dates.js?v=gto-1216"></script>
-<script src="extras.js?v=gto-1216"></script>
-<script src="hostkit.js?v=gto-1216"></script>
-<script src="host.js?v=gto-1216"></script>
-<script src="remote.js?v=gto-1216"></script>
-<script src="player.js?v=gto-1216"></script>
-<script src="app.js?v=gto-1216"></script>
+<script src="core.js?v=gto-1216b"></script>
+<script src="art.js?v=gto-1216b"></script>
+<script src="dates.js?v=gto-1216b"></script>
+<script src="extras.js?v=gto-1216b"></script>
+<script src="zoom.js?v=gto-1216b"></script>
+<script src="hostkit.js?v=gto-1216b"></script>
+<script src="host.js?v=gto-1216b"></script>
+<script src="remote.js?v=gto-1216b"></script>
+<script src="player.js?v=gto-1216b"></script>
+<script src="app.js?v=gto-1216b"></script>
 </body>
 </html>

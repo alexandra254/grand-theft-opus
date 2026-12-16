@@ -85,6 +85,9 @@ function fitSize(t, orig, w, h, s0) {
   if (wt / 100 * f > w - 3) f = (w - 3) / wt * 100;
   return Math.max(6, f);
 }
+// The same date text at the capture's own size (used inside the magnifier, which scales it with the picture).
+G.dateSpans = src => { const info = (window.GTO_DATES || {})[src]; if (!info) return "";
+  return `<span class="dlayer">${info.o.map(it => { const [x0, y0, x1, y1] = it.b, t = G.overlayText(src, it); return `<span class="dt" style="left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px;background:${it.bg};color:${it.c};font-size:${fitSize(t, it.o || t, x1 - x0, y1 - y0, it.s)}px">${E(t)}</span>`; }).join("")}</span>`; };
 function layoutOverlays(img, layer) {
   const src = img.getAttribute("data-src") || img.getAttribute("src"), info = (window.GTO_DATES || {})[src]; if (!info) return;
   const cw = img.clientWidth, ch = img.clientHeight; if (!cw || !ch) return;
@@ -123,7 +126,7 @@ G.castStrip = n => { const ids = (C.chapterCast || {})[n] || []; if (!ids.length
 
 /* ---------- the Price Machine (Chapter 7): the discount rules, played on each player's own screen ---------- */
 const P = C.price;
-const PICKS = ["ach", "s2", "s2a", "s3", "s3a", "s4", "s4a", "ff"];
+const PICKS = ["ach", "s2", "s2a", "s3", "s3a", "s4", "s4a", "ff", "ffa"];
 G.priceUnit = (kid, pick) => { const k = P.kids.find(x => x.id === kid), t = P.shown[pick || "none"]; return t ? t[k.len] : null; };
 // picks = {kid: preset}; res = C.price.grade result once locked (only shown to this player)
 G.priceMachineHTML = (picks, locked, res, say) => {
@@ -132,8 +135,8 @@ G.priceMachineHTML = (picks, locked, res, say) => {
     const ok = res ? res.byKid[k.id] : null;
     return `<div class="lane ${ok === true ? "ok" : ok === false ? "bad" : ""}"><div class="who"><div class="av">${G.face(k.id)}</div><div><b>${E(k.name)}</b><span>${E(k.sub)}</span></div></div>
       <div class="stack"><div class="layer base"><span>Plan price (3% card fee included)</span><b>${money(P.shown.none[k.len])}</b></div>
-        <div class="layer fee ${ach ? "on" : "off"}"><span>${ach ? "+ ACH: card fee taken off" : "Card fee still in"}</span><b>${ach ? "✓" : "·"}</b></div>
-        <div class="layer disc ${sib || pk === "ff" ? "on" : "off"}"><span>${sib ? `${sib === "4" ? "4+" : sib} students discount` : pk === "ff" ? "Friends and family" : "No family discount"}</span><b>${sib || pk === "ff" ? "✓" : "·"}</b></div></div>
+        <div class="layer fee ${ach ? "on" : "off"}"><span>${ach ? "+ ACH: card fee taken off" : "Card fee (3%) still in"}</span><b>${ach ? "✓" : "·"}</b></div>
+        <div class="layer disc ${sib || /^ff/.test(pk) ? "on" : "off"}"><span>${sib ? `${sib === "4" ? "4+" : sib} students: ${({ 2: 5, 3: 10, 4: 15 })[sib]}% off` : /^ff/.test(pk) ? "Friends and family: 15% off" : "No family discount"}</span><b>${sib || /^ff/.test(pk) ? "✓" : "·"}</b></div></div>
       <div class="presetpick">${PICKS.map(id => `<button class="chip ${pk === id ? "on" : ""}" data-pk="${k.id}" data-pv="${id}" ${locked ? "disabled" : ""}>${E(P.presets.find(x => x.id === id).label)}</button>`).join("")}<button class="chip add" data-pk="${k.id}" data-pv="__stack" ${locked ? "disabled" : ""}>+ another discount</button></div>
       <div class="price"><small>${E(pr.label)} · per lesson</small><span class="big">${u != null ? money(u) : "?"}</span></div></div>`; }).join("");
   const units = P.kids.map(k => G.priceUnit(k.id, picks[k.id])), total = units.every(x => x != null) ? money(units.reduce((a, b) => a + b, 0) * n) : "?";
@@ -141,7 +144,7 @@ G.priceMachineHTML = (picks, locked, res, say) => {
     <div class="machine"><div class="mhead"><h2>The Price Machine</h2><div class="brief">${E(P.brief)}</div></div><div class="lanes">${lanes}</div>
     <div class="totals"><div>${E(GD ? MONTH[GD.BT.getMonth()] : "")}, ${n} Thursdays<br><span class="sum">${total}</span></div><div class="slay"><div class="face">${G.face("slayla")}</div><div class="say" id="pmsay">${say || E(P.idle)}</div></div>
     ${locked ? `<div class="grid" style="gap:6px;justify-items:end"><div class="pill" style="font-size:16px">${res && res.right ? "✅ Locked in: right!" : "🔒 Locked in"}</div>${res && !res.right ? `<button class="btn ghost sm" id="pmagain">Try again (practice)</button>` : ""}</div>` : `<button class="btn teal" id="pmlock">Lock it in</button>`}</div>
-    <p class="dim pmnote">Prices show for the presets tested in our Hogwarts test school. Others show “?”: judge them by the rules.</p></div></div>`;
+    <p class="dim pmnote">Prices follow Payam's pricing decisions for Opus1 (December 2026).</p></div></div>`;
 };
 
 /* ---------- shared main view for the new phases (Stage and players) ---------- */
@@ -200,6 +203,6 @@ G.renderMain = (S, players, o = {}) => {
 const baseAfter = G.afterMain;
 G.afterMain = (root, S, changed) => {
   baseAfter(root, S, changed); G.decorateDates(root);
-  root.querySelectorAll("[data-zoomable], .tshot img").forEach(img => { const f = img.onclick; img.onclick = e => { if (f) f(e); const z = document.querySelectorAll(".zoomov"); if (z.length) G.decorateDates(z[z.length - 1]); }; });
+  if (G.zoomBind) G.zoomBind(root);
 };
 })();
